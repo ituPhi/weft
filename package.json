@@ -1,0 +1,22 @@
+{
+  "name": "weft",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Weft — a standalone local memory experiment for existing agent harnesses.",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc",
+    "check": "npm run typecheck"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "~6.0.2"
+  },
+  "dependencies": {
+    "@ladybugdb/core": "^0.22.3"
+  }
+}
