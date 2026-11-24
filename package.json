@@ -10,6 +10,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "tsc",
+    "dev": "mkdir -p .local && npm run build && WEFT_DB_PATH=.local/weft.lbdb node dist/index.js",
     "check": "npm run typecheck"
   },
   "devDependencies": {
