@@ -1,8 +1,29 @@
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { Type } from 'typebox';
+import { queryWeft } from './weft-query.mjs';
+
 const endpoint = 'http://127.0.0.1:3847/messages';
 
 export default function weftCapture(pi: ExtensionAPI) {
+  const skill = fileURLToPath(new URL('./skills/weft-memory/SKILL.md', import.meta.url));
+  pi.on('resources_discover', () => ({ skillPaths: [skill] }));
+  pi.on('before_agent_start', event => {
+    event.systemPromptOptions.promptGuidelines.push('For prior project work, read the weft-memory skill before querying Weft (call weft_query({}) if file reading is unavailable); only cite evidence you actually read.');
+  });
+  pi.registerTool({
+    name: 'weft_query', label: 'Query Weft memory', exposure: 'codemode',
+    description: 'Read local project memory with one Cypher MATCH query. Omit cypher to read the bundled weft-memory Markdown skill without filesystem access.',
+    parameters: Type.Object({ cypher: Type.Optional(Type.String()) }),
+    async execute(_id, { cypher }) {
+      if (cypher === undefined) return { content: [{ type: 'text', text: await readFile(skill, 'utf8') }], details: {} };
+      const result = await queryWeft(cypher);
+      return { content: [{ type: 'text', text: JSON.stringify(result) }], details: result };
+    },
+  });
+  if (process.env.WEFT_CAPTURE === '0') return;
   let seen = 0;
 
   pi.on('session_start', (_event, ctx) => {

@@ -1,3 +1,4 @@
+import { logUsage } from './log-usage.mjs';
 import { readFile } from 'node:fs/promises';
 
 // Only send a prepared transcript that the caller has reviewed, not raw session JSONL.
@@ -14,6 +15,7 @@ const response = await fetch('https://api.openai.com/v1/responses', {
 });
 if (!response.ok) throw new Error(`OpenAI returned HTTP ${response.status}.`);
 const result = await response.json();
+await logUsage('extract', result, 'gpt-6.1-sol');
 if (result.status !== 'completed') throw new Error(`Response did not complete: ${result.status}`);
 const text = result.output.flatMap(item => item.content ?? [])
   .filter(part => part.type === 'output_text').map(part => part.text).join('\n');

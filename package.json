@@ -8,6 +8,7 @@
     "node": ">=24"
   },
   "scripts": {
+    "sessions": "node scripts/select-sessions.mjs",
     "typecheck": "tsc --noEmit",
     "build": "tsc",
     "dev": "mkdir -p .local && npm run build && WEFT_DB_PATH=.local/weft.lbdb node dist/index.js",

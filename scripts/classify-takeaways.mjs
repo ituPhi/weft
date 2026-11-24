@@ -1,3 +1,4 @@
+import { logUsage } from './log-usage.mjs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { choicesFor } from './takeaway-labels.mjs';
 
@@ -23,7 +24,9 @@ for (const takeaway of takeaways) {
     signal: AbortSignal.timeout(60000),
   });
   if (!response.ok) throw new Error(`Decisions HTTP ${response.status}: ${(await response.json()).error?.message}`);
-  const { answers } = await response.json();
+  const result = await response.json();
+  await logUsage('classify', result, 'gpt-6-luna');
+  const { answers } = result;
   const metadata = {};
   for (const { name } of questions) {
     const answer = answers.find(a => a.name === name);

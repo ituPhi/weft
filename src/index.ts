@@ -61,9 +61,11 @@ try {
   throw new Error(`Could not open ${databasePath}: ${error instanceof Error ? error.message : String(error)}`);
 }
 const insert = await connection.prepare(`
-  MERGE (m:Message {id: $id})
+  MERGE (s:Session {id: $sessionId}) ON CREATE SET s.project = $project, s.cwd = $project
+  MERGE (m:Entry {id: $id})
   ON CREATE SET m.sessionId = $sessionId, m.entryId = $entryId,
     m.project = $project, m.role = $role, m.timestamp = $timestamp, m.text = $text
+  MERGE (s)-[:HAS_ENTRY]->(m)
 `);
 
 // Keep writes on this connection in order, even if requests overlap.

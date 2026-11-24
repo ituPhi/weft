@@ -1,6 +1,6 @@
 import type { Connection } from '@ladybugdb/core';
 
-export const schemaVersion = 1;
+export const schemaVersion = 2;
 
 async function queryRows(connection: Connection, query: string) {
   const result = await connection.query(query);
@@ -22,11 +22,16 @@ export async function ensureSchema(connection: Connection): Promise<void> {
     await queryRows(connection, 'BEGIN TRANSACTION');
     try {
       await queryRows(connection, `
-        CREATE NODE TABLE Message (
+        CREATE NODE TABLE Entry (
           id STRING, sessionId STRING, entryId STRING, project STRING,
-          role STRING, timestamp STRING, text STRING, PRIMARY KEY (id)
+          role STRING, timestamp STRING, text STRING, blocks STRING, PRIMARY KEY (id)
         )
       `);
+      await queryRows(connection, 'CREATE NODE TABLE Session (id STRING PRIMARY KEY, project STRING, cwd STRING, leafId STRING, startedAt STRING, endedAt STRING, passage STRING, fingerprint STRING)');
+      await queryRows(connection, 'CREATE NODE TABLE Takeaway (id STRING PRIMARY KEY, text STRING, kind STRING, scope STRING)');
+      for (const definition of ['HAS_ENTRY (FROM Session TO Entry)', 'HAS_TAKEAWAY (FROM Session TO Takeaway)', 'CITES (FROM Takeaway TO Entry)', 'ANSWERS (FROM Takeaway TO Takeaway)', 'CORRECTS (FROM Takeaway TO Takeaway)', 'ADDS_DETAIL (FROM Takeaway TO Takeaway)']) {
+        await queryRows(connection, `CREATE REL TABLE ${definition}`);
+      }
       await queryRows(connection, 'CREATE NODE TABLE WeftSchema (id STRING, version INT64, PRIMARY KEY (id))');
       await queryRows(connection, `CREATE (:WeftSchema {id: 'weft', version: ${schemaVersion}})`);
       await queryRows(connection, 'COMMIT');

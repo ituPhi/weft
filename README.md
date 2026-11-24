@@ -1,6 +1,6 @@
 # Weft
 
-A standalone local memory experiment for existing agent harnesses, starting with Pi. Weft currently stores human and assistant messages sent to a local HTTP endpoint. An opt-in Pi extension forwards new session messages. Memory extraction and recall are not implemented yet.
+A standalone local memory experiment for existing agent harnesses, starting with Pi. Weft currently stores human and assistant messages sent to a local HTTP endpoint. An opt-in Pi extension forwards new session messages. Offline scripts extract, classify, and consolidate reviewed sessions; Pi does not yet retrieve these memories automatically.
 
 ## Try it locally
 
@@ -11,9 +11,9 @@ npm ci
 npm run dev
 ```
 
-`npm run dev` builds Weft and starts the server. The server prints its address and binds to `127.0.0.1`. The default port is `3847` (override with `WEFT_PORT`). The development database is `.local/weft.lbdb`. It persists across restarts and `.local/` is ignored by Git. On startup Weft prints the absolute path and checks the schema version. It initializes an empty database as v1 but does not upgrade or reset an existing database.
+`npm run dev` builds Weft and starts the server. The server prints its address and binds to `127.0.0.1`. The default port is `3847` (override with `WEFT_PORT`). The development database is `.local/weft.lbdb`. It persists across restarts and `.local/` is ignored by Git. On startup Weft prints the absolute path and checks the schema version. It initializes an empty database as v2 but does not upgrade or reset an existing database.
 
-If your development file predates schema versioning, stop Weft and move that file to an unused backup path (for example, `mv -n .local/weft.lbdb .local/weft-unversioned.lbdb`). Then `npm run dev` can create an empty v1 file at the usual path. This preserves the old file; it does not import old messages.
+If your development file predates schema versioning, stop Weft and move that file to an unused backup path (for example, `mv -n .local/weft.lbdb .local/weft-unversioned.lbdb`). Then `npm run dev` can create an empty v2 file at the usual path. This preserves the old file; it does not import old messages.
 
 From another terminal, run this twice:
 
@@ -27,7 +27,8 @@ Both requests should return `{"ok":true}`. Inspect the database from the repo ro
 
 ```sh
 lbug --read_only .local/weft.lbdb <<'CYPHER'
-MATCH (m:Message)
+MATCH (m:Entry)
+WHERE m.role IN ['user', 'assistant']
 RETURN m.sessionId, m.entryId, m.role, m.text
 ORDER BY m.timestamp DESC
 LIMIT 10;
@@ -35,6 +36,25 @@ CYPHER
 ```
 
 The `demo` session should have one row: the first write wins for each `(sessionId, entryId)` pair. Rerun the command to check for new writes.
+
+## Import a processed run
+
+Stop the server, build with `npm run build`, then run `node scripts/import-session-graph.mjs <run-directory> .local/weft.lbdb`. The importer reads the parent manifest, reviewed transcripts, original session metadata, per-session `result.json`, and `relationships.json`. It writes one transaction; reimporting unchanged results does not duplicate them. Open the database read-only and try:
+
+```cypher
+MATCH (s:Session)-[:HAS_TAKEAWAY]->(t:Takeaway)-[:CITES]->(e:Entry)
+RETURN s.id, t.text, e.entryId LIMIT 5;
+```
+
+## Query memory from Pi
+
+From the repo root, launch the existing extension in query-only mode (no capture server required):
+
+```sh
+WEFT_CAPTURE=0 pi --no-extensions -e builtin:codemode -e ./extensions/weft-capture.ts
+```
+
+Ask Pi to use `weft_query` through codemode. It accepts one Cypher `MATCH` query, opens `.local/weft.lbdb` read-only for each call, and returns up to 50 rows within a 24 KB row-data budget. Override the file with `WEFT_DB_PATH`. To also capture this session, start `npm run dev` and omit `WEFT_CAPTURE=0`.
 
 ## Capture a test Pi session
 
