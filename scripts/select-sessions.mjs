@@ -105,7 +105,7 @@ export async function discover(project, roots) {
 
 async function main() {
   if (process.argv.length !== 3)
-    throw new Error("Usage: npm run sessions -- <project-directory>");
+    throw new Error("Usage: pnpm run sessions <project-directory>");
   const project = await realpath(resolve(process.argv[2]));
   if (!(await stat(project)).isDirectory())
     throw new Error("Expected a project directory.");

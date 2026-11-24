@@ -7,7 +7,7 @@ import { queryWeft } from "./weft-query.mjs";
 
 const endpoint = "http://127.0.0.1:3847/messages";
 
-export default function weftCapture(pi: ExtensionAPI) {
+export default function weftMem(pi: ExtensionAPI) {
   const skill = fileURLToPath(
     new URL("./skills/weft-memory/SKILL.md", import.meta.url),
   );
@@ -53,8 +53,10 @@ export default function weftCapture(pi: ExtensionAPI) {
 
     for (const entry of fresh) {
       if (entry.type !== "message") continue;
-      const { role, content } = entry.message;
-      if (role !== "user" && role !== "assistant") continue;
+      const { message: sessionMessage } = entry;
+      if (sessionMessage.role !== "user" && sessionMessage.role !== "assistant")
+        continue;
+      const { role, content } = sessionMessage;
 
       const text =
         typeof content === "string"

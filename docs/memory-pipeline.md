@@ -1,8 +1,23 @@
 # How a Pi session becomes a Weft memory
 
-Weft lets a fresh Pi session answer “Where did we leave that work?” without asking the original agent to save a note. We build memory **after** the work, from sessions we explicitly select. Live message capture is optional; it does not start this pipeline.
+**You choose the conversations. Weft chooses which takeaways to compare. It saves a link only when the cited messages support it.** A fresh Pi session can then follow that link and show you where an answer came from.
 
-## The writing path
+## One question, three notebooks
+
+Think of each session as a notebook. In our synthetic test, Monday’s notebook asked, “Can first-time readers find the glossary without help?” Tuesday’s recorded two spelling fixes. Friday’s said all five readers found the glossary unaided.
+
+We gave Weft the three notebooks, not the pair to compare. It picked Friday and Monday, read the cited pages, and saved **Friday → answers → Monday**. When we asked a fresh Pi session whether the question was resolved, it cited both pages. Tuesday mentioned the same glossary but didn’t answer the question.
+
+| What Weft compared                                                                | What it saved                                                                                 |
+| --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Synthetic glossary study: a question and a later report of the test result        | One answer link. The report supports what the user said happened.                             |
+| Real sessions: a beta service and a production service both reported `401` errors | No link. The shared error was worth checking, but the messages didn’t establish a connection. |
+
+These runs show both outcomes, not how reliably Weft will find links in everyday work.
+
+## How Weft writes memory
+
+This happens **after** the work. Optional live capture saves messages; it doesn’t start these steps.
 
 ```mermaid
 flowchart TD
@@ -25,11 +40,11 @@ A **consolidation** is one short passage about the session. Its writer receives 
 
 ## Run the stages
 
-These are individual scripts, not one automatic job. From the repo root, use Node 24+, `npm ci`, and `fzf` for the picker. Keep inputs and outputs under the Git-ignored `.local/` directory. **Selecting is not permission to upload:** review the prepared text and obtain approval before the model steps, which send data to OpenAI and require `OPENAI_API_KEY`.
+These are individual scripts, not one automatic job. From the repo root, use Node 24+, `pnpm install --frozen-lockfile`, and `fzf` for the picker. Keep inputs and outputs under the Git-ignored `.local/` directory. **Selecting is not permission to upload:** review the prepared text and obtain approval before the model steps, which send data to OpenAI and require `OPENAI_API_KEY`.
 
-1. **Select:** `npm run sessions -- /absolute/path/to/project` saves `.local/selected-sessions.json`.
+1. **Select:** `pnpm run sessions /absolute/path/to/project` saves `.local/selected-sessions.json`.
 2. **Prepare locally:** create a batch directory under `.local/` and copy the selection into `manifest.json` there. For each selected session run `node scripts/prepare-transcript.mjs "$session_file" > "$transcript"`. In the manifest retain `project`, `sessionId` and the original `path`, and add `transcript` to each session (path relative to the manifest). Use the session ID from the source header. Review before proceeding.
-3. **Extract and classify** each approved transcript. In the commands below, `$run` is a new run directory directly under the batch directory; `$id` is the session ID, and `$transcript` is the path to its reviewed JSON.
+3. **Extract and classify** each approved transcript. In the commands below, `$run` is a new run directory directly under the batch directory; `$id` is the session ID, and `$transcript` is the path to its reviewed file (the name must end in `.transcript.json`).
 
    ```sh
    mkdir -p "$run/$id"
@@ -37,7 +52,9 @@ These are individual scripts, not one automatic job. From the repo root, use Nod
    node scripts/classify-takeaways.mjs "$run/$id/takeaways.json" "$transcript" > "$run/$id/classified.json"
    ```
 
-4. **Nominate, then judge.** The first decision model sees one later takeaway and earlier takeaway texts from this selection. A takeaway from another session qualifies only if its last cited message came before the later takeaway’s first cited message. The conversations can overlap; the cited messages cannot. It can nominate up to three, or none. `candidates.json` records the suggestions (including empty lists) by later takeaway ID; these are not graph links. The second decision model sees each nominated pair and its cited entries. It writes its checks and supported edges to `relationships.json`. Hand-labeled case arrays are still accepted in place of the shortlist for regression runs.
+4. **Choose pairs, then check the evidence.** Two model decisions do different jobs:
+   - **Selector: “Where should we look?”** It reads takeaway texts and suggests up to three earlier ones, or none. Another session counts as earlier for this comparison if its takeaway’s last cited message came before the later takeaway’s first cited message. The chats themselves may overlap. Suggestions go in `candidates.json`, not in the graph.
+   - **Judge: “What do the messages support?”** For each suggested pair, it reads both claims and their cited messages. Every check goes in `relationships.json`; only supported links go into consolidation and the graph. You can still supply a pair by hand to test the judge, but normal runs don’t require it.
 
    ```sh
    node scripts/select-takeaway-candidates.mjs "$run"
@@ -53,7 +70,7 @@ These are individual scripts, not one automatic job. From the repo root, use Nod
 6. **Import locally** after every session has a result. Stop the capture server first. This step makes no model calls.
 
    ```sh
-   npm run build
+   pnpm run build
    node scripts/import-session-graph.mjs "$run" .local/weft.lbdb
    ```
 

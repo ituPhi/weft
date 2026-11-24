@@ -4,24 +4,27 @@
   "private": true,
   "type": "module",
   "description": "Weft — a standalone local memory experiment for existing agent harnesses.",
+  "packageManager": "pnpm@10.12.4",
   "engines": {
     "node": ">=24"
   },
   "scripts": {
     "sessions": "node scripts/select-sessions.mjs",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p extensions",
     "build": "tsc",
-    "dev": "mkdir -p .local && npm run build && WEFT_DB_PATH=.local/weft.lbdb node dist/index.js",
+    "dev": "mkdir -p .local && pnpm run build && WEFT_DB_PATH=.local/weft.lbdb node dist/index.js",
     "lint": "biome lint .",
     "format": "biome format --write .",
-    "check": "biome check . && npm run typecheck"
+    "check": "biome check . && pnpm run typecheck"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
+    "@earendil-works/pi-coding-agent": "1.6.0",
     "@types/node": "^24.0.0",
     "typescript": "~6.0.2"
   },
   "dependencies": {
-    "@ladybugdb/core": "^0.22.3"
+    "@ladybugdb/core": "^0.22.3",
+    "typebox": "1.3.27"
   }
 }

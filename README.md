@@ -6,16 +6,16 @@ Weft gives Pi a local memory of selected sessions. It turns reviewed conversatio
 
 ## Try it locally
 
-With Node.js 24 or newer:
+With Node.js 24 or newer and pnpm 10:
 
 ```sh
-npm ci
-npm run dev
+pnpm install --frozen-lockfile
+pnpm run dev
 ```
 
-`npm run dev` builds Weft and starts the server. The server prints its address and binds to `127.0.0.1`. The default port is `3847` (override with `WEFT_PORT`). The development database is `.local/weft.lbdb`. It persists across restarts and `.local/` is ignored by Git. On startup Weft prints the absolute path and checks the schema version. It initializes an empty database as v2 but does not upgrade or reset an existing database.
+`pnpm run dev` builds Weft and starts the server. The server prints its address and binds to `127.0.0.1`. The default port is `3847` (override with `WEFT_PORT`). The development database is `.local/weft.lbdb`. It persists across restarts and `.local/` is ignored by Git. On startup Weft prints the absolute path and checks the schema version. It initializes an empty database as v2 but does not upgrade or reset an existing database.
 
-If your development file predates schema versioning, stop Weft and move that file to an unused backup path (for example, `mv -n .local/weft.lbdb .local/weft-unversioned.lbdb`). Then `npm run dev` can create an empty v2 file at the usual path. This preserves the old file; it does not import old messages.
+If your development file predates schema versioning, stop Weft and move that file to an unused backup path (for example, `mv -n .local/weft.lbdb .local/weft-unversioned.lbdb`). Then `pnpm run dev` can create an empty v2 file at the usual path. This preserves the old file; it does not import old messages.
 
 From another terminal, run this twice:
 
@@ -41,15 +41,15 @@ The `demo` session should have one row: the first write wins for each `(sessionI
 
 ## Development checks
 
-- `npm run lint` checks for lint issues without changing files.
-- `npm run format` formats JavaScript, TypeScript, JSON, and Markdown in place.
-- `npm run check` checks formatting and lint, then runs TypeScript type checking.
+- `pnpm run lint` checks for lint issues without changing files.
+- `pnpm run format` formats JavaScript, TypeScript, JSON, and Markdown in place.
+- `pnpm run check` checks formatting and lint, then type-checks the server and the Pi extension.
 
 Biome respects `.gitignore`, so generated output and local data stay untouched.
 
 ## Import a processed run
 
-Stop the server, build with `npm run build`, then run `node scripts/import-session-graph.mjs <run-directory> .local/weft.lbdb`. The importer reads the parent manifest, reviewed transcripts, original session metadata, per-session `result.json`, and `relationships.json`. If the run has one `after-links-*` directory, its per-session passages take precedence; multiple revision directories are rejected rather than guessed. Reimporting refreshes those passages without duplicating takeaways or citations. The batch writes in one transaction. Open the database read-only and try:
+Stop the server, build with `pnpm run build`, then run `node scripts/import-session-graph.mjs <run-directory> .local/weft.lbdb`. The importer reads the parent manifest, reviewed transcripts, original session metadata, per-session `result.json`, and `relationships.json`. If the run has one `after-links-*` directory, its per-session passages take precedence; multiple revision directories are rejected rather than guessed. Reimporting refreshes those passages without duplicating takeaways or citations. The batch writes in one transaction. Open the database read-only and try:
 
 ```cypher
 MATCH (s:Session)-[:HAS_TAKEAWAY]->(t:Takeaway)-[:CITES]->(e:Entry)
@@ -58,20 +58,20 @@ RETURN s.id, t.text, e.entryId LIMIT 5;
 
 ## Query memory from Pi
 
-From the repo root, launch the existing extension in query-only mode (no capture server required):
+From the repo root, launch the `weft-mem` extension in query-only mode (no capture server required):
 
 ```sh
-WEFT_CAPTURE=0 pi --no-extensions -e builtin:codemode -e ./extensions/weft-capture.ts
+WEFT_CAPTURE=0 pi --no-extensions -e builtin:codemode -e ./extensions/weft-mem.ts
 ```
 
-Ask Pi to use `weft_query` through codemode. It accepts one Cypher `MATCH` query, opens `.local/weft.lbdb` read-only for each call, and returns up to 50 rows within a 24 KB row-data budget. Override the file with `WEFT_DB_PATH`. To also capture this session, start `npm run dev` and omit `WEFT_CAPTURE=0`.
+Ask Pi to use `weft_query` through codemode. It accepts one Cypher `MATCH` query, opens `.local/weft.lbdb` read-only for each call, and returns up to 50 rows within a 24 KB row-data budget. Override the file with `WEFT_DB_PATH`. To also capture this session, start `pnpm run dev` and omit `WEFT_CAPTURE=0`.
 
 ## Capture a test Pi session
 
-Leave `npm run dev` running on its default port (`3847`). In a second terminal at the repo root, explicitly load the extension:
+Leave `pnpm run dev` running on its default port (`3847`). In a second terminal at the repo root, explicitly load the extension:
 
 ```sh
-pi --no-extensions -e ./extensions/weft-capture.ts
+pi --no-extensions -e ./extensions/weft-mem.ts
 ```
 
 Use a fake prompt, then keep Pi open while you rerun the read-only query above. Look for a `user` row and an `assistant` row with the same `sessionId`. This launch opts Pi into saving new text from persistent sessions it opens; exit to stop capture. Existing session history, ephemeral sessions (`--no-session`), tool data, images, and hidden reasoning are not sent. Delivery is best effort: this version does not retry or wait for pending requests on exit.
@@ -81,7 +81,7 @@ Use a fake prompt, then keep Pi open while you rerun the read-only query above. 
 Keep real transcripts under `.local/fixtures/`, which Git ignores. Replay writes real message text, so use a separate scratch database and port, not your development or capture database:
 
 ```sh
-npm run build
+pnpm run build
 WEFT_PORT=3848 WEFT_DB_PATH="$(mktemp -d)/replay.lbdb" node dist/index.js
 ```
 
