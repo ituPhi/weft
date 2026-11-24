@@ -1,4 +1,5 @@
 ## Working Style
+
 Teach user as your work.
 Code understanding for the user is key
 Code must be human readable
@@ -10,6 +11,9 @@ Weft is a standalone experiment in local memory for existing agent harnesses, st
 The TypeScript server stores messages in LadybugDB via `POST /messages`. An opt-in Pi extension forwards new user and assistant text. Memory extraction and retrieval are not implemented yet.
 
 ## Build and test commands
+
 ## Code style guidelines
+
 ## Testing instructions
+
 ## Security considerations

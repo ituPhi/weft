@@ -21,7 +21,7 @@ A **takeaway** is a claim worth remembering, with pointers to the entries it cam
 
 **Linking happens before consolidation.** We compare selected takeaway pairs and their cited entries. A later takeaway can answer, correct, or add detail to an earlier one. Sharing a topic is not enough. If no link is supported, we write no edge; that does not mean every possible pair was checked.
 
-A **consolidation** is one short passage about the session. Its writer receives the classified takeaways plus any supported outgoing links and their earlier takeaways. This lets a later passage explain what changed *without rewriting an earlier session with knowledge from the future*. With no links, the writer still produces a passage.
+A **consolidation** is one short passage about the session. Its writer receives the classified takeaways plus any supported outgoing links and their earlier takeaways. This lets a later passage explain what changed _without rewriting an earlier session with knowledge from the future_. With no links, the writer still produces a passage.
 
 ## Run the stages
 
@@ -69,6 +69,6 @@ flowchart TD
     T -->|ANSWERS / CORRECTS / ADDS_DETAIL| P["Earlier takeaway"]
 ```
 
-For a broad handoff, start with the passage. For a specific question, Pi can search takeaways directly. In either case, follow `CITES` and **read the entry text before citing it**. Two takeaways pointing to the same entry are one source, not two witnesses. An assistant saying “the worktree was clean” supports *the handoff reported a clean worktree*, not *the worktree is clean today*.
+For a broad handoff, start with the passage. For a specific question, Pi can search takeaways directly. In either case, follow `CITES` and **read the entry text before citing it**. Two takeaways pointing to the same entry are one source, not two witnesses. An assistant saying “the worktree was clean” supports _the handoff reported a clean worktree_, not _the worktree is clean today_.
 
 **What we observed:** in one fresh session with no Git access, Pi read the bundled [memory skill](../extensions/skills/weft-memory/SKILL.md), wrote its own read-only Cypher, found the worktree and last reported commit, and opened the cited entry before answering. That demonstrates the path works in one real case, not that recall is reliable across projects. See [Query memory from Pi](../README.md#query-memory-from-pi) to try it.

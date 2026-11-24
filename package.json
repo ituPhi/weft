@@ -12,9 +12,12 @@
     "typecheck": "tsc --noEmit",
     "build": "tsc",
     "dev": "mkdir -p .local && npm run build && WEFT_DB_PATH=.local/weft.lbdb node dist/index.js",
-    "check": "npm run typecheck"
+    "lint": "biome lint .",
+    "format": "biome format --write .",
+    "check": "biome check . && npm run typecheck"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.9",
     "@types/node": "^24.0.0",
     "typescript": "~6.0.2"
   },

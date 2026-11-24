@@ -39,6 +39,14 @@ CYPHER
 
 The `demo` session should have one row: the first write wins for each `(sessionId, entryId)` pair. Rerun the command to check for new writes.
 
+## Development checks
+
+- `npm run lint` checks for lint issues without changing files.
+- `npm run format` formats JavaScript, TypeScript, JSON, and Markdown in place.
+- `npm run check` checks formatting and lint, then runs TypeScript type checking.
+
+Biome respects `.gitignore`, so generated output and local data stay untouched.
+
 ## Import a processed run
 
 Stop the server, build with `npm run build`, then run `node scripts/import-session-graph.mjs <run-directory> .local/weft.lbdb`. The importer reads the parent manifest, reviewed transcripts, original session metadata, per-session `result.json`, and `relationships.json`. If the run has one `after-links-*` directory, its per-session passages take precedence; multiple revision directories are rejected rather than guessed. Reimporting refreshes those passages without duplicating takeaways or citations. The batch writes in one transaction. Open the database read-only and try:

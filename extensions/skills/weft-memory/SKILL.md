@@ -1,4 +1,5 @@
 ---
+
 name: weft-memory
 description: Use before querying Weft for past project work, decisions, session handoffs, or citations. Distinguish historical reports from current state.
 ---
@@ -22,7 +23,7 @@ RETURN s.id, t.text, e.entryId, e.role, left(e.text, 600) AS excerpt
 LIMIT 8
 ```
 
-Inspect the excerpt. If it ends before the supporting detail, fetch that entry's full `e.text` by session and entry ID. An ID alone or empty excerpt does not support a citation. If no accessible source supports the claim, say so. A user request shows intent; an assistant saying a test passed shows a *reported* result. Omitted tool output cannot verify it independently. Give the answer first, then cite the session and entry you actually read. Describe past state as past unless separately verified today.
+Inspect the excerpt. If it ends before the supporting detail, fetch that entry's full `e.text` by session and entry ID. An ID alone or empty excerpt does not support a citation. If no accessible source supports the claim, say so. A user request shows intent; an assistant saying a test passed shows a _reported_ result. Omitted tool output cannot verify it independently. Give the answer first, then cite the session and entry you actually read. Describe past state as past unless separately verified today.
 
 ## Follow a change across sessions
 
