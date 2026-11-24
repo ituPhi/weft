@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { Connection, Database } from '@ladybugdb/core';
@@ -7,6 +7,8 @@ import { ensureSchema } from '../dist/schema.js';
 const [run, path] = process.argv.slice(2);
 if (!run || !path) throw new Error('Usage: node scripts/import-session-graph.mjs <run-directory> <db-file>');
 const json = async path => JSON.parse(await readFile(path, 'utf8'));
+const revisions = (await readdir(run, { withFileTypes: true })).filter(e => e.isDirectory() && e.name.startsWith('after-links-'));
+if (revisions.length > 1) throw new Error('Ambiguous post-link revisions; select one before importing.');
 const base = dirname(run);
 const manifest = await json(join(base, 'manifest.json'));
 const { edges } = await json(join(run, 'relationships.json'));
@@ -22,6 +24,12 @@ async function query(sql, params) {
 async function importSession(s) {
   const blocks = await json(join(base, s.transcript));
   const result = await json(join(run, s.sessionId, 'result.json'));
+  let passage = result.consolidation?.passage ?? '';
+  if (revisions.length) {
+    const revised = await json(join(run, revisions[0].name, `${s.sessionId}.json`));
+    if (JSON.stringify(revised.takeaways) !== JSON.stringify(result.takeaways) || !revised.consolidation?.passage?.trim()) throw new Error(`Invalid post-link revision: ${s.sessionId}`);
+    passage = revised.consolidation.passage;
+  }
   const [header, ...raw] = (await readFile(s.path, 'utf8')).trimEnd().split('\n').map(line => JSON.parse(line));
   if (header.id !== s.sessionId || header.cwd !== manifest.project) throw new Error('Session identity mismatch');
   const byId = new Map(raw.map(e => [e.id, e]));
@@ -35,9 +43,12 @@ async function importSession(s) {
   }
   if (!leaf || [...grouped.keys()].some(id => !ancestry.has(id))) throw new Error('Transcript does not match source branch');
   const fingerprint = createHash('sha256').update(JSON.stringify([blocks,result])).digest('hex');
-  const params = {sid:s.sessionId, project:manifest.project, cwd:header.cwd, leaf, start:header.timestamp, endTime:byId.get(leaf).timestamp, passage:result.consolidation?.passage ?? '', fingerprint};
-  const old = await query('MATCH (s:Session {id:$id}) RETURN s.fingerprint AS fp', {id:s.sessionId});
-  if (old[0]?.fp === fingerprint) return;
+  const params = {sid:s.sessionId, project:manifest.project, cwd:header.cwd, leaf, start:header.timestamp, endTime:byId.get(leaf).timestamp, passage, fingerprint};
+  const old = await query('MATCH (s:Session {id:$id}) RETURN s.fingerprint AS fp, s.passage AS passage', {id:s.sessionId});
+  if (old[0]?.fp === fingerprint) {
+    if (revisions.length && old[0].passage !== passage) await query('MATCH (s:Session {id:$sid}) SET s.passage=$passage', { sid:s.sessionId, passage });
+    return;
+  }
   if (old[0]?.fp) throw new Error(`Conflicting import: ${s.sessionId}`);
   await query('MERGE (s:Session {id:$sid}) SET s.project=$project,s.cwd=$cwd,s.leafId=$leaf,s.startedAt=$start,s.endedAt=$endTime,s.passage=$passage,s.fingerprint=$fingerprint', params);
   for (const [entryId, parts] of grouped) {

@@ -1,6 +1,8 @@
 # Weft
 
-A standalone local memory experiment for existing agent harnesses, starting with Pi. Weft currently stores human and assistant messages sent to a local HTTP endpoint. An opt-in Pi extension forwards new session messages. Offline scripts extract, classify, and consolidate reviewed sessions; Pi does not yet retrieve these memories automatically.
+Weft gives Pi a local memory of selected sessions. It turns reviewed conversations into short passages and takeaways that point back to their sources. A fresh Pi session can search that graph and read the evidence itself.
+
+**[How memory works: from session to cited answer](docs/memory-pipeline.md)** — the pipeline in two diagrams, with commands for each stage.
 
 ## Try it locally
 
@@ -39,7 +41,7 @@ The `demo` session should have one row: the first write wins for each `(sessionI
 
 ## Import a processed run
 
-Stop the server, build with `npm run build`, then run `node scripts/import-session-graph.mjs <run-directory> .local/weft.lbdb`. The importer reads the parent manifest, reviewed transcripts, original session metadata, per-session `result.json`, and `relationships.json`. It writes one transaction; reimporting unchanged results does not duplicate them. Open the database read-only and try:
+Stop the server, build with `npm run build`, then run `node scripts/import-session-graph.mjs <run-directory> .local/weft.lbdb`. The importer reads the parent manifest, reviewed transcripts, original session metadata, per-session `result.json`, and `relationships.json`. If the run has one `after-links-*` directory, its per-session passages take precedence; multiple revision directories are rejected rather than guessed. Reimporting refreshes those passages without duplicating takeaways or citations. The batch writes in one transaction. Open the database read-only and try:
 
 ```cypher
 MATCH (s:Session)-[:HAS_TAKEAWAY]->(t:Takeaway)-[:CITES]->(e:Entry)

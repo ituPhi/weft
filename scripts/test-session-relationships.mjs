@@ -7,7 +7,15 @@ const [run, casesFile] = process.argv.slice(2);
 if (!run || !casesFile || !process.env.OPENAI_API_KEY) throw new Error('Supply a batch run directory, a local cases JSON file, and OPENAI_API_KEY.');
 const json = async path => JSON.parse(await readFile(path, 'utf8'));
 const manifest = await json(join(dirname(run), 'manifest.json'));
-const cases = await json(casesFile);
+const input = await json(casesFile);
+function splitRef(ref) {
+  const match = /^([\w-]+)\/takeaway-([1-9]\d*)$/.exec(ref);
+  if (!match) throw Error(`Invalid candidate reference: ${ref}`);
+  return [match[1], Number(match[2])];
+}
+// Keep hand-labeled regression cases; discovered pairs carry no expected answer.
+const cases = Array.isArray(input) ? input : input.decisions.flatMap(({later, earlier}) =>
+  earlier.map(ref => [...splitRef(ref), ...splitRef(later)]));
 const labels = {
   adds_detail: 'B supplies concrete additional information about the same subject or action in A. Sharing a topic is insufficient.',
   answers_open_question: 'B provides the answer to a specific unresolved question in A.',
