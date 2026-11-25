@@ -14,6 +14,20 @@ The optional capture server stores user and assistant text via `POST /messages`.
 
 Use Node 24 or newer. Install dependencies with `pnpm install --frozen-lockfile`, build with `pnpm run build`, and run static checks with `pnpm run check`.
 
+## Test Weft in Pi
+
+Run this from the project you want to test (for example, `ketzai-agent`). Pi keeps that project's context files, loads only the Weft skill, and exposes `weft_query` through codemode. Capture is disabled.
+
+```sh
+WEFT_CAPTURE=0 pi \
+  --no-extensions --no-mcp \
+  --tools codemode,weft_query \
+  --no-skills --skill "$HOME/Documents/dev/weft/extensions/skills/weft-memory/SKILL.md" \
+  --no-prompt-templates \
+  -e builtin:codemode \
+  -e "$HOME/Documents/dev/weft/extensions/weft-mem.ts"
+```
+
 ## Keep session data private
 
 Keep transcripts, run outputs, and the development database under `.local/`, outside Git. Selecting a session is not permission to upload it: review the prepared text and obtain approval before calling external models.
