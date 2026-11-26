@@ -8,17 +8,30 @@ const defaultPath = fileURLToPath(
   new URL("../.local/weft.lbdb", import.meta.url),
 );
 
+function databasePath() {
+  return resolve(process.env.WEFT_DB_PATH || defaultPath);
+}
+
+export async function searchWeft(query, cwd) {
+  if (process.env.WEFT_SEMANTIC_SEARCH !== "1")
+    throw new Error(
+      "Semantic search is disabled. Enable WEFT_SEMANTIC_SEARCH=1 to send search questions to OpenAI.",
+    );
+  if (!query.trim()) throw new Error("Provide a non-empty search question.");
+  const url = new URL("../dist/takeaway-search.js", import.meta.url);
+  const { createTakeawaySearch } = await import(url.href);
+  return createTakeawaySearch(databasePath()).searchTakeaways({
+    project: resolve(process.env.WEFT_PROJECT || cwd),
+    query,
+  });
+}
+
 export async function queryWeft(cypher) {
   const statement = cypher.trim().replace(/;$/, "");
   if (!/^MATCH\s/i.test(statement) || statement.includes(";"))
     throw new Error("Use one MATCH query per call.");
   const { Database, Connection } = require("@ladybugdb/core");
-  const db = new Database(
-    resolve(process.env.WEFT_DB_PATH || defaultPath),
-    0,
-    true,
-    true,
-  ); // read-only
+  const db = new Database(databasePath(), 0, true, true); // read-only
   const connection = new Connection(db);
   try {
     connection.setQueryTimeout(3000);

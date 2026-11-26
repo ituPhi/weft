@@ -8,11 +8,12 @@ const [run, path, option, ...extra] = process.argv.slice(2);
 if (
   !run ||
   !path ||
-  (option && !["--upgrade-v4", "--upgrade-v5"].includes(option)) ||
+  (option &&
+    !["--upgrade-v4", "--upgrade-v5", "--upgrade-v6"].includes(option)) ||
   extra.length
 )
   throw new Error(
-    "Usage: node scripts/import-session-graph.mjs <run-directory> <db-file> [--upgrade-v4|--upgrade-v5]",
+    "Usage: node scripts/import-session-graph.mjs <run-directory> <db-file> [--upgrade-v4|--upgrade-v5|--upgrade-v6]",
   );
 const json = async (path) => JSON.parse(await readFile(path, "utf8"));
 const revisions = (await readdir(run, { withFileTypes: true })).filter(
@@ -193,6 +194,7 @@ try {
   await ensureSchema(conn, {
     upgradeV4: option === "--upgrade-v4",
     upgradeV5: option === "--upgrade-v5",
+    upgradeV6: option === "--upgrade-v6",
   });
   await query("BEGIN TRANSACTION");
   try {

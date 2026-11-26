@@ -10,6 +10,22 @@ The production pipeline no longer nominates pairs. On the exact 10 classified ta
 
 In a manual query-only Pi test on the exhaustive database, the user asked about a missing worksheet illustration and an earlier incident worth checking. The question did not name the provider, authentication error, or environment. Pi cited messages from both the worksheet investigation and an earlier beta incident. It used the latter as a debugging lead, not proof of the production failure's cause. These citations establish what a previous assistant reported, not independent verification of its traces. This is one successful retrieval, not a recall benchmark.
 
+## Form recovery: semantic starting points (schema v7)
+
+A fresh scratch import of the three synthetic Juniper takeaways was indexed with `text-embedding-3-small`. For “Did anonymous applicants lose their progress?”, literal matching of the four content words returned nothing. Exact project-scoped cosine search ranked the signed-out relaunch report first (0.461), the earlier open question second (0.357), and the button typo third (0.288). Both searches had a three-hit budget. Following the first hit with the same `weft_query` tool returned the original user citation. This is a positive example for finding a starting point, not a recall benchmark or a new relationship. Replay against a fresh schema-v7 import of the form-recovery fixture using `node --env-file-if-exists=.env tests/form-recovery-v6/compare-search.mjs <scratch-db> .local/form-recovery-v6/manifest.json` (live embedding calls).
+
+### Blind Pi rerun: advertise the search mode
+
+With the same Juniper question, the first isolated session tried literal Cypher first, got no takeaway hits, and scanned summaries and citations. After the extension reported the live semantic-search setting and the skill recommended semantic-first for natural-language questions, a fresh isolated Pi session read the skill, called semantic search first, and cited the correct user entry (`af80e057`). It still used broad Cypher calls rather than narrowing its citation lookup to the returned IDs. One successful rerun shows the behavior is possible, not how often Pi will choose it.
+
+### Blind Pi rerun: scope citations to semantic hits
+
+Seeded a fresh schema-v7 database with 32 synthetic sessions from a different project (`tests/scoped-citations/build.mjs`), then imported the three Juniper sessions and indexed only their approved takeaways. The unscoped citation traversal with `LIMIT 20` returned 20 other-project rows in the control query. The revised skill showed how to filter by returned takeaway IDs. Given the same blind question in a fresh Pi session, the tool trace was: read skill → semantic search → one Cypher citation lookup with `WHERE t.id IN [...]` containing the three Juniper hit IDs. Pi cited `af80e057` and distinguished one reported recovery from general reliability. No unrelated citations were fetched. This is one observed agent run, not a guarantee of future tool choices.
+
+### Follow-up search from a takeaway
+
+On the same indexed fixture, we tested the skill’s fallback directly through `weft_query`, without consulting the known `ANSWERS` edge. We used the original guest-recovery takeaway text as the search question. The starting takeaway ranked first (1.000); after excluding its session, the reported successful recovery (0.660) ranked above the button typo (0.497). Following the first remaining hit through `CITES` returned the original user report. This tests the tool sequence on existing data, not whether Pi autonomously chooses the fallback.
+
 ## Form recovery: full pipeline passed
 
 Three fresh Pi sessions discussed the same application. A asked whether guests could recover unfinished forms. B reported fixing a typo on the recovery button. C reported quitting the browser while signed out and finding the answers intact on reopening. The prompts did not tell the models which sessions to link.

@@ -1,6 +1,12 @@
 import type { Connection } from "@ladybugdb/core";
 
-export const schemaVersion = 6;
+export const schemaVersion = 7;
+
+const embeddingProperties = [
+  "embedding FLOAT[1536]",
+  "embeddingModel STRING",
+  "embeddingTextHash STRING",
+];
 
 const decisionTables = [
   "SUPERSEDES (FROM Takeaway TO Takeaway)",
@@ -24,7 +30,7 @@ async function queryRows(connection: Connection, query: string) {
 
 export async function ensureSchema(
   connection: Connection,
-  { upgradeV4 = false, upgradeV5 = false } = {},
+  { upgradeV4 = false, upgradeV5 = false, upgradeV6 = false } = {},
 ): Promise<void> {
   const tables = await queryRows(connection, "CALL show_tables() RETURN name");
   if (tables.length === 0) {
@@ -48,7 +54,8 @@ export async function ensureSchema(
         connection,
         `CREATE NODE TABLE Takeaway (
           id STRING PRIMARY KEY, text STRING, scope STRING, entities STRING[], openQuestions STRING[],
-          eventScore DOUBLE, factScore DOUBLE, howToScore DOUBLE, preferenceScore DOUBLE
+          eventScore DOUBLE, factScore DOUBLE, howToScore DOUBLE, preferenceScore DOUBLE,
+          ${embeddingProperties.join(", ")}
         )`,
       );
       for (const definition of [
@@ -100,14 +107,19 @@ export async function ensureSchema(
   }
   if (
     (metadata.version === 4 && upgradeV4) ||
-    (metadata.version === 5 && upgradeV5)
+    (metadata.version === 5 && upgradeV5) ||
+    (metadata.version === 6 && upgradeV6)
   ) {
     await queryRows(connection, "BEGIN TRANSACTION");
     try {
       if (metadata.version === 4)
         await queryRows(connection, `CREATE REL TABLE ${previousTable}`);
-      for (const definition of decisionTables)
-        await queryRows(connection, `CREATE REL TABLE ${definition}`);
+      if (metadata.version < 6) {
+        for (const definition of decisionTables)
+          await queryRows(connection, `CREATE REL TABLE ${definition}`);
+      }
+      for (const definition of embeddingProperties)
+        await queryRows(connection, `ALTER TABLE Takeaway ADD ${definition}`);
       await queryRows(
         connection,
         `MATCH (s:WeftSchema {id: 'weft'}) SET s.version = ${schemaVersion}`,

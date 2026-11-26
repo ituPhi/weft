@@ -13,9 +13,9 @@ pnpm install --frozen-lockfile
 pnpm run dev
 ```
 
-`pnpm run dev` builds Weft and starts the server. The server prints its address and binds to `127.0.0.1`. The default port is `3847` (override with `WEFT_PORT`). The development database is `.local/weft.lbdb`. It persists across restarts and `.local/` is ignored by Git. On startup Weft prints the absolute path and checks the schema version. It initializes an empty database as schema v6 but does not upgrade or reset an existing database.
+`pnpm run dev` builds Weft and starts the server. The server prints its address and binds to `127.0.0.1`. The default port is `3847` (override with `WEFT_PORT`). The development database is `.local/weft.lbdb`. It persists across restarts and `.local/` is ignored by Git. On startup Weft prints the absolute path and checks the schema version. It initializes an empty database as schema v7 but does not upgrade or reset an existing database.
 
-If your default database is v3 or older, leave it untouched. To use a separate schema-v6 file, run `export WEFT_DB_PATH="$PWD/.local/weft-schema6.lbdb"` from the Weft repo before starting the server or Pi. Use the same absolute path for import and inspection. Since v4, Weft stores `Takeaway.entities` and `Takeaway.openQuestions` as string lists; re-extract in a fresh approved run rather than inventing missing annotations.
+If your default database is v3 or older, leave it untouched. To use a separate schema-v7 file, run `export WEFT_DB_PATH="$PWD/.local/weft-schema7.lbdb"` from the Weft repo before starting the server or Pi. Use the same absolute path for import and inspection. Since v4, Weft stores `Takeaway.entities` and `Takeaway.openQuestions` as string lists; re-extract in a fresh approved run rather than inventing missing annotations.
 
 From another terminal, run this twice:
 
@@ -65,6 +65,20 @@ WEFT_CAPTURE=0 pi --no-extensions -e builtin:codemode -e ./extensions/weft-mem.t
 ```
 
 Ask Pi to use `weft_query` through codemode. It accepts one Cypher `MATCH` query, opens `.local/weft.lbdb` read-only for each call, and returns up to 50 rows within a 24 KB row-data budget. Override the file with `WEFT_DB_PATH`. To also capture this session, start `pnpm run dev` and omit `WEFT_CAPTURE=0`.
+
+## Optional semantic search
+
+Build with `pnpm run build` first. Index explicitly approved takeaway IDs in a schema-v7 database. Indexing sends their text to OpenAI; normal import, capture and Cypher queries do not generate embeddings. With `OPENAI_API_KEY` available, set `WEFT_SEMANTIC_SEARCH=1` when launching Pi to enable `weft_query({query: "Did anonymous users lose their work?"})`. No change to the Pi tool allowlist is needed. This mode sends the search question to OpenAI; Weft does not persist it. Pi session logging is separate.
+
+To index, put only the approved IDs in a JSON array (for example `["demo/takeaway-1"]`), then run:
+
+```sh
+node --env-file-if-exists=.env scripts/index-takeaways.mjs "$WEFT_DB_PATH" .local/approved-ids.json
+```
+
+For an existing schema-v6 database, stop writers and reimport a matching run against a backup copy with `--upgrade-v6` before indexing. New databases use v7 directly. No `INSTALL vector` is needed for this exact-search implementation.
+
+Scope defaults to Pi's working directory. Set `WEFT_PROJECT` to the absolute project path stored on the imported sessions if searching from another checkout. Hits are starting points: use `weft_query({cypher: ...})` to read the original citations.
 
 ## Capture a test Pi session
 

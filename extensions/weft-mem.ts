@@ -3,7 +3,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { Type } from "typebox";
-import { queryWeft } from "./weft-query.mjs";
+import { queryWeft, searchWeft } from "./weft-query.mjs";
 
 const endpoint = "http://127.0.0.1:3847/messages";
 
@@ -14,6 +14,7 @@ export default function weftMem(pi: ExtensionAPI) {
   pi.on("resources_discover", () => ({ skillPaths: [skill] }));
   pi.on("before_agent_start", (event) => {
     event.systemPromptOptions.promptGuidelines.push(
+      `Weft semantic search is ${process.env.WEFT_SEMANTIC_SEARCH === "1" ? "enabled" : "disabled"} in this session.`,
       "For prior project work, read the weft-memory skill before querying Weft (call weft_query({}) if file reading is unavailable); only cite evidence you actually read.",
     );
   });
@@ -22,15 +23,28 @@ export default function weftMem(pi: ExtensionAPI) {
     label: "Query Weft memory",
     exposure: "codemode",
     description:
-      "Read local project memory with one Cypher MATCH query. Omit cypher to read the bundled weft-memory Markdown skill without filesystem access.",
-    parameters: Type.Object({ cypher: Type.Optional(Type.String()) }),
-    async execute(_id, { cypher }) {
-      if (cypher === undefined)
+      "Pass cypher for a local read-only MATCH, query for opt-in semantic search (sends the question to OpenAI), or neither to read the bundled memory skill.",
+    parameters: Type.Object({
+      cypher: Type.Optional(Type.String()),
+      query: Type.Optional(Type.String()),
+    }),
+    async execute(_id, { cypher, query }, _signal, _update, ctx) {
+      if (query !== undefined && cypher !== undefined)
+        throw new Error("Pass either query or cypher, not both.");
+      if (query === undefined && cypher === undefined)
         return {
-          content: [{ type: "text", text: await readFile(skill, "utf8") }],
+          content: [
+            {
+              type: "text",
+              text: `Semantic search is ${process.env.WEFT_SEMANTIC_SEARCH === "1" ? "enabled" : "disabled"} in this session.\n\n${await readFile(skill, "utf8")}`,
+            },
+          ],
           details: {},
         };
-      const result = await queryWeft(cypher);
+      const result =
+        query !== undefined
+          ? await searchWeft(query, ctx.cwd)
+          : await queryWeft(cypher);
       return {
         content: [{ type: "text", text: JSON.stringify(result) }],
         details: result,
