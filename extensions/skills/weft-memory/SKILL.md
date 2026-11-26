@@ -31,4 +31,4 @@ In v5, `(later:Entry)-[:PREVIOUS]->(earlier:Entry)` links neighboring reviewed e
 
 ## Follow a change across sessions
 
-Edges point **later takeaway → earlier takeaway**: `ANSWERS` resolves an earlier open question; `CORRECTS` disputes an earlier claim; `ADDS_DETAIL` contributes concrete information. Inspect both takeaways and their cited entries before explaining the change. A missing edge means no recorded link, not proof that nothing happened later.
+Edges point **later takeaway → earlier takeaway**: `ANSWERS` resolves an earlier open question; `CORRECTS` disputes an earlier claim; `ADDS_DETAIL` contributes concrete information. In schema v6, `SUPERSEDES` records an adopted replacement; `CONFLICTS_WITH` flags incompatible accounts without choosing a winner (inspect both directions). Inspect both takeaways and their cited entries before explaining the change. A missing edge means no recorded link, not proof that nothing happened later.

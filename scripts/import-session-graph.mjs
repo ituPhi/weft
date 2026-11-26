@@ -5,9 +5,14 @@ import { Connection, Database } from "@ladybugdb/core";
 import { ensureSchema } from "../dist/schema.js";
 
 const [run, path, option, ...extra] = process.argv.slice(2);
-if (!run || !path || (option && option !== "--upgrade-v4") || extra.length)
+if (
+  !run ||
+  !path ||
+  (option && !["--upgrade-v4", "--upgrade-v5"].includes(option)) ||
+  extra.length
+)
   throw new Error(
-    "Usage: node scripts/import-session-graph.mjs <run-directory> <db-file> [--upgrade-v4]",
+    "Usage: node scripts/import-session-graph.mjs <run-directory> <db-file> [--upgrade-v4|--upgrade-v5]",
   );
 const json = async (path) => JSON.parse(await readFile(path, "utf8"));
 const revisions = (await readdir(run, { withFileTypes: true })).filter(
@@ -185,7 +190,10 @@ async function importSession(s) {
   }
 }
 try {
-  await ensureSchema(conn, { upgradeV4: option === "--upgrade-v4" });
+  await ensureSchema(conn, {
+    upgradeV4: option === "--upgrade-v4",
+    upgradeV5: option === "--upgrade-v5",
+  });
   await query("BEGIN TRANSACTION");
   try {
     for (const s of manifest.sessions) await importSession(s);
@@ -194,6 +202,8 @@ try {
         ["answers_open_question", "ANSWERS"],
         ["corrects", "CORRECTS"],
         ["adds_detail", "ADDS_DETAIL"],
+        ["supersedes", "SUPERSEDES"],
+        ["conflicts_with", "CONFLICTS_WITH"],
       ]).get(relation);
       if (!type) throw new Error(`Unknown relation ${relation}`);
       const rows = await query(

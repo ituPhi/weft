@@ -1,6 +1,11 @@
 import type { Connection } from "@ladybugdb/core";
 
-export const schemaVersion = 5;
+export const schemaVersion = 6;
+
+const decisionTables = [
+  "SUPERSEDES (FROM Takeaway TO Takeaway)",
+  "CONFLICTS_WITH (FROM Takeaway TO Takeaway)",
+];
 
 const previousTable = "PREVIOUS (FROM Entry TO Entry)";
 
@@ -19,7 +24,7 @@ async function queryRows(connection: Connection, query: string) {
 
 export async function ensureSchema(
   connection: Connection,
-  { upgradeV4 = false } = {},
+  { upgradeV4 = false, upgradeV5 = false } = {},
 ): Promise<void> {
   const tables = await queryRows(connection, "CALL show_tables() RETURN name");
   if (tables.length === 0) {
@@ -54,6 +59,7 @@ export async function ensureSchema(
         "ANSWERS (FROM Takeaway TO Takeaway)",
         "CORRECTS (FROM Takeaway TO Takeaway)",
         "ADDS_DETAIL (FROM Takeaway TO Takeaway)",
+        ...decisionTables,
       ]) {
         await queryRows(connection, `CREATE REL TABLE ${definition}`);
       }
@@ -92,10 +98,16 @@ export async function ensureSchema(
   ) {
     throw new Error("Invalid Weft schema metadata.");
   }
-  if (metadata.version === 4 && upgradeV4) {
+  if (
+    (metadata.version === 4 && upgradeV4) ||
+    (metadata.version === 5 && upgradeV5)
+  ) {
     await queryRows(connection, "BEGIN TRANSACTION");
     try {
-      await queryRows(connection, `CREATE REL TABLE ${previousTable}`);
+      if (metadata.version === 4)
+        await queryRows(connection, `CREATE REL TABLE ${previousTable}`);
+      for (const definition of decisionTables)
+        await queryRows(connection, `CREATE REL TABLE ${definition}`);
       await queryRows(
         connection,
         `MATCH (s:WeftSchema {id: 'weft'}) SET s.version = ${schemaVersion}`,

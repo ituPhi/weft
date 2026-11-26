@@ -2,7 +2,7 @@
 
 Weft gives Pi a local memory of selected sessions. It turns reviewed conversations into short passages and takeaways that point back to their sources. A fresh Pi session can search that graph and read the evidence itself.
 
-**[How memory works: from session to cited answer](docs/memory-pipeline.md)** — the pipeline in two diagrams, with commands for each stage. See [live linking experiments](docs/linking-experiments.md) for what the selector nominated, what the judge accepted, and what we verified in the database.
+**[How memory works: from session to cited answer](docs/memory-pipeline.md)** — the pipeline in two diagrams, with commands for each stage. See [live linking experiments](docs/linking-experiments.md) for how the earlier shortlist compares with judging every eligible pair, and what we verified in the database.
 
 ## Try it locally
 
@@ -13,9 +13,9 @@ pnpm install --frozen-lockfile
 pnpm run dev
 ```
 
-`pnpm run dev` builds Weft and starts the server. The server prints its address and binds to `127.0.0.1`. The default port is `3847` (override with `WEFT_PORT`). The development database is `.local/weft.lbdb`. It persists across restarts and `.local/` is ignored by Git. On startup Weft prints the absolute path and checks the schema version. It initializes an empty database as v5 but does not upgrade or reset an existing database.
+`pnpm run dev` builds Weft and starts the server. The server prints its address and binds to `127.0.0.1`. The default port is `3847` (override with `WEFT_PORT`). The development database is `.local/weft.lbdb`. It persists across restarts and `.local/` is ignored by Git. On startup Weft prints the absolute path and checks the schema version. It initializes an empty database as schema v6 but does not upgrade or reset an existing database.
 
-If your default database is v3 or older, leave it untouched. To use a separate v5 file, run `export WEFT_DB_PATH="$PWD/.local/weft-v5.lbdb"` from the Weft repo before starting the server or Pi. Use the same absolute path for import and inspection. Since v4, Weft stores `Takeaway.entities` and `Takeaway.openQuestions` as string lists; re-extract in a fresh approved run rather than inventing missing annotations.
+If your default database is v3 or older, leave it untouched. To use a separate schema-v6 file, run `export WEFT_DB_PATH="$PWD/.local/weft-schema6.lbdb"` from the Weft repo before starting the server or Pi. Use the same absolute path for import and inspection. Since v4, Weft stores `Takeaway.entities` and `Takeaway.openQuestions` as string lists; re-extract in a fresh approved run rather than inventing missing annotations.
 
 From another terminal, run this twice:
 

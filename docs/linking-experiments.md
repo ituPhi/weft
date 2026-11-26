@@ -2,6 +2,14 @@
 
 These runs used live model calls. “Synthetic” describes the conversations, not the model responses. A **nomination** puts a pair on the judge’s desk; only a supported **judgment** becomes an edge. The [pipeline guide](memory-pipeline.md) describes the two calls.
 
+## Exhaustive walk: real-session rerun
+
+The production pipeline no longer nominates pairs. On the exact 10 classified takeaways previously shortlisted down to 2 of 32 pairs, the unchanged judge checked all 32 and accepted none. A separate full rerun from the same six reviewed transcripts freshly extracted 12 takeaways; all 48 eligible pairs were checked, with no supported links. The new schema-v6 database has 31 citations and 214 `PREVIOUS` edges. These are model verdicts, not independently established ground truth. Older experiments below describe the pipeline as it ran at the time.
+
+### Retrieval without an explicit link
+
+In a manual query-only Pi test on the exhaustive database, the user asked about a missing worksheet illustration and an earlier incident worth checking. The question did not name the provider, authentication error, or environment. Pi cited messages from both the worksheet investigation and an earlier beta incident. It used the latter as a debugging lead, not proof of the production failure's cause. These citations establish what a previous assistant reported, not independent verification of its traces. This is one successful retrieval, not a recall benchmark.
+
 ## Form recovery: full pipeline passed
 
 Three fresh Pi sessions discussed the same application. A asked whether guests could recover unfinished forms. B reported fixing a typo on the recovery button. C reported quitting the browser while signed out and finding the answers intact on reopening. The prompts did not tell the models which sessions to link.
@@ -21,6 +29,60 @@ node tests/form-recovery-v6/verify.mjs .local/weft-v6.lbdb .local/form-recovery-
 ```
 
 The database and manifest are local, not included in a fresh clone. The [versioned experiment](../tests/form-recovery-v6/README.md) includes the prompts, run instructions, and assertions for generating a fresh result.
+
+## Draft expiry: correction vs later policy change (v7)
+
+Three fresh synthetic Juniper sessions went through the full pipeline. A claimed release 1 retained drafts for 7 days. B reported checking the shipped configuration: release 1 used 30 days, not 7. C reported changing retention from 30 to 90 days in release 2, leaving release 1 unchanged. The selector nominated all three eligible pairs.
+
+| Pair  | Stored relation | Interpretation                                                                                                               |
+| ----- | --------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| B → A | `CORRECTS`      | The release 1 claim was wrong at the time. The read-only check traced both original user statements through `CITES`.         |
+| C → B | `ADDS_DETAIL`   | Release 2 changed; B's release 1 finding still stood. No `CORRECTS` edge between them.                                       |
+| C → A | `CORRECTS`      | Additional edge, not a predeclared expectation. C also names the prior 30-day value, so it isn't a pure change-only control. |
+
+Both predeclared checks passed. This is one run, not a reliability estimate. To isolate a change-only statement more strictly, repeat C without mentioning the previous value. Database: `.local/weft-v7.lbdb` (schema v5). Run from repo root:
+
+```sh
+# New run (requires unused output paths and live model access)
+bash tests/form-recovery-v6/run.sh draft-expiry-v7
+# Verify saved database and citations without model calls
+node tests/draft-expiry-v7/verify.mjs .local/weft-v7.lbdb .local/draft-expiry-v7/manifest.json
+```
+
+## V8: implicit contradiction and scope mismatch
+
+Two independent synthetic batches each had five earlier sessions competing for three nominations. The five classified inputs were identical across batches. B said the launch FAQ gives guest drafts one week; F reported the launch expiry job purges incomplete applications at 720 hours. Only the user type in F’s source changed: `anonymous` vs `authenticated`. No production prompts were changed. Predictions recorded in `tests/scope-v8/run.py` before the run: F corrects B in the guest case; no F → B edge in the member case.
+
+| Case          | Selector’s F shortlist | Judge on F → B    | Database            | Expected verdict  |
+| ------------- | ---------------------- | ----------------- | ------------------- | ----------------- |
+| Anonymous     | B, C, E                | No supported link | Zero takeaway edges | Missed correction |
+| Authenticated | B, C, E                | No supported link | Zero takeaway edges | Correct rejection |
+
+Read-only queries on both v8 databases confirmed B and F cite the intended source records. Extraction explicitly converted 720 hours to 30 days in both cases. The positive pair therefore reached the judge with the numerical discrepancy intact. The judge reports a label, not a rationale: possible ambiguity between guest and anonymous accounts, or between an FAQ statement and observed behavior, is not a confirmed explanation. One matched pair does not establish general accuracy.
+
+Replay with `python3 tests/scope-v8/run.py` from the repository root (live model calls, requires unused `.local/scope-v8/`). The separate schema-v5 databases are `.local/scope-v8/{guest,member}/weft-v8.lbdb`.
+
+### Judge-only control: same user wording
+
+We replayed just F → B with the saved guest-case inputs. In the treatment, we changed `anonymous` to `guest` in F’s claim and cited message; nothing else in the judge input changed. Three calls per wording, interleaved, all returned `no_supported_link`. Exact user wording was not sufficient to flip this verdict. These are repeat calls on one pair, not six independent examples. The selector was not rerun and neither database was modified. Replay: `python3 tests/scope-v8/probe-judge.py` after the v8 fixture.
+
+### Judge-only control: FAQ attribution vs direct assertion
+
+Both versions of B describe the launch expiry job deleting unfinished guest drafts after one week. One prefixes this statement with “The FAQ says”; the other asserts it directly. B's citation matches its wording, B's entities are identical across conditions, and F is the same saved guest-worded 720-hour inspection in both. Prediction: only the direct assertion gets `CORRECTS`. Observed: `no_supported_link` in all three calls per condition. Removing attribution alone did not recover the link. This probes one pair, not general model capability. Replay: `python3 tests/scope-v8/probe-attribution.py` after the wording probe. No database changes.
+
+### Judge-only control: ask about conflict directly
+
+With the same direct-assertion pair, cited messages, and `gpt-6-luna` model, we replaced the four-way relation decision with “Based on the cited turns, do the two stated retention periods conflict for the same drafts?” Choices were yes, no, and unclear. All three calls returned **unclear**, not no. Simplifying the question did not surface recognition of a same-draft conflict. The label alone cannot distinguish uncertainty about scope from difficulty comparing durations. Replay: `node --env-file-if-exists=.env tests/scope-v8/probe-conflict.mjs` after the attribution probe. No production prompts or databases changed.
+
+## V9: expanded relationship choices
+
+With five fixed synthetic claims, the live selector nominated four pairs. The judge accepted the adopted pnpm decision as superseding npm, rejected both comparisons involving a tentative Bun proposal, and flagged contradictory timeout values for the same release and environment as a conflict. A read-only query confirmed exactly those two edges in the scratch schema-v6 database. Independently replaying the v8 direct guest-retention pair and its different-user control through the expanded judge still returned no supported link for both. More choices expressed the new cases but did not fix the hard correction.
+
+Replay: build first, then run `python3 tests/link-choices-v9/run.py` (live calls, unused output directory). This fixture isolates selection, judgment, and import; it does not test extraction.
+
+## V10: navigation depends on the task; a supported link does not
+
+A judge-independent routing probe gave Luna the same starting question and five possible memories. The distractors included a successful test for the wrong account type, a proposed but unshipped label, and a mock-up review without a persistence test. For the recovery task it picked the signed-out relaunch observation; for the screenshot task it picked the shipped button wording. Both choices held with the candidate order reversed (two tasks, not four independent cases). The production relationship judge, given no routing question, labeled only the relaunch observation `ANSWERS`; it rejected the copy edit as evidence about recovery. This tests fixed synthetic memories, not extraction, database retrieval, or the production nomination step. Replay with `node --env-file-if-exists=.env tests/task-routing-v10/probe.mjs` into an unused `.local/task-routing-v10/`.
 
 ## Glossary: positive and negative controls passed
 
