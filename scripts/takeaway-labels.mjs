@@ -5,8 +5,8 @@ export const labelGuide = await readFile(
   "utf8",
 );
 
-// The classifier needs structured choices; the consolidation model reads the same guide as prose.
-export function choicesFor(field) {
+// The classifier turns these definitions into questions; consolidation reads the guide as prose.
+export function labelsFor(field) {
   const section = labelGuide
     .split(/^## /m)
     .find((part) => part.startsWith(`${field}\n`));

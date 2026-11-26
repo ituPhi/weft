@@ -1,12 +1,13 @@
 # Takeaway labels
 
-## kind
+The four scores are independent hints about what a takeaway conveys. Each ranges from 0 to 1; several can be high or low together, and they need not sum to 1. They do not verify the takeaway. Scope is a separate categorical hint about where it applies.
 
-- episodic: A particular event or outcome: what happened.
-- semantic: A fact or explanation: what is true or why.
-- procedural: A method or rule: how to do something. Its supporting rationale alone does not make it mixed.
-- mixed: Multiple substantive claims of different kinds, not merely supporting detail.
-- unclear: Insufficient evidence to distinguish.
+## scores
+
+- event: A particular occurrence, action, decision, or outcome: what happened.
+- fact: A substantive claim about a state, property, or explanation: what is claimed to be true or why. A high score does not establish that the claim is true.
+- howTo: A reusable method, instruction, or rule: how to do something. A report that someone did it is not necessarily a method.
+- preference: A stated preference or working practice: what someone favors or wants. A one-off choice alone does not establish a standing preference.
 
 ## scope
 

@@ -4,10 +4,10 @@ import { createHash } from "node:crypto";
 import { Connection, Database } from "@ladybugdb/core";
 import { ensureSchema } from "../dist/schema.js";
 
-const [run, path] = process.argv.slice(2);
-if (!run || !path)
+const [run, path, option, ...extra] = process.argv.slice(2);
+if (!run || !path || (option && option !== "--upgrade-v4") || extra.length)
   throw new Error(
-    "Usage: node scripts/import-session-graph.mjs <run-directory> <db-file>",
+    "Usage: node scripts/import-session-graph.mjs <run-directory> <db-file> [--upgrade-v4]",
   );
 const json = async (path) => JSON.parse(await readFile(path, "utf8"));
 const revisions = (await readdir(run, { withFileTypes: true })).filter(
@@ -34,6 +34,33 @@ async function query(sql, params) {
   } finally {
     result.close();
   }
+}
+
+async function linkPrevious(sessionId, branch) {
+  for (let i = 1; i < branch.length; i++) {
+    const rows = await query(
+      "MATCH (later:Entry {id:$later}), (earlier:Entry {id:$earlier}) MERGE (later)-[:PREVIOUS]->(earlier) RETURN later.id",
+      {
+        later: JSON.stringify([sessionId, branch[i]]),
+        earlier: JSON.stringify([sessionId, branch[i - 1]]),
+      },
+    );
+    if (rows.length !== 1) throw new Error("Missing PREVIOUS edge endpoint");
+  }
+}
+
+function takeawayScores(scores, tid) {
+  const columns = {};
+  for (const name of ["event", "fact", "howTo", "preference"]) {
+    const score = scores?.[name];
+    if (!Number.isFinite(score) || score < 0 || score > 1) {
+      throw new Error(
+        `Invalid ${tid} scores.${name}: expected a number in [0, 1]`,
+      );
+    }
+    columns[`${name}Score`] = score;
+  }
+  return columns;
 }
 
 async function importSession(s) {
@@ -70,6 +97,10 @@ async function importSession(s) {
   }
   if (!leaf || [...grouped.keys()].some((id) => !ancestry.has(id)))
     throw new Error("Transcript does not match source branch");
+  // Ancestry was collected leaf-first. Keep only reviewed entries, in branch order.
+  const retainedBranch = [...ancestry]
+    .reverse()
+    .filter((id) => grouped.has(id));
   const fingerprint = createHash("sha256")
     .update(JSON.stringify([blocks, result]))
     .digest("hex");
@@ -88,6 +119,7 @@ async function importSession(s) {
     { id: s.sessionId },
   );
   if (old[0]?.fp === fingerprint) {
+    await linkPrevious(s.sessionId, retainedBranch);
     if (revisions.length && old[0].passage !== passage)
       await query("MATCH (s:Session {id:$sid}) SET s.passage=$passage", {
         sid: s.sessionId,
@@ -115,11 +147,32 @@ async function importSession(s) {
       },
     );
   }
+  await linkPrevious(s.sessionId, retainedBranch);
   for (const [i, t] of result.takeaways.entries()) {
     const tid = `${s.sessionId}/takeaway-${i + 1}`;
+    for (const field of ["entities", "openQuestions"]) {
+      if (
+        !Array.isArray(t[field]) ||
+        t[field].some((s) => typeof s !== "string" || !s.trim())
+      )
+        throw new Error(
+          `Invalid ${tid}.${field}; v4 requires fresh extraction.`,
+        );
+    }
     await query(
-      "MATCH (s:Session {id:$sid}) CREATE (t:Takeaway {id:$tid,text:$text,kind:$kind,scope:$scope}) CREATE (s)-[:HAS_TAKEAWAY]->(t)",
-      { sid: s.sessionId, tid, text: t.text, kind: t.kind, scope: t.scope },
+      `MATCH (s:Session {id:$sid}) CREATE (t:Takeaway {
+        id:$tid,text:$text,scope:$scope,entities:$entities,openQuestions:$openQuestions,eventScore:$eventScore,factScore:$factScore,
+        howToScore:$howToScore,preferenceScore:$preferenceScore
+      }) CREATE (s)-[:HAS_TAKEAWAY]->(t)`,
+      {
+        sid: s.sessionId,
+        tid,
+        text: t.text,
+        scope: t.scope,
+        entities: t.entities,
+        openQuestions: t.openQuestions,
+        ...takeawayScores(t.scores, tid),
+      },
     );
     if (!t.evidence.length) throw new Error(`Uncited takeaway ${tid}`);
     for (const entryId of new Set(t.evidence)) {
@@ -132,7 +185,7 @@ async function importSession(s) {
   }
 }
 try {
-  await ensureSchema(conn);
+  await ensureSchema(conn, { upgradeV4: option === "--upgrade-v4" });
   await query("BEGIN TRANSACTION");
   try {
     for (const s of manifest.sessions) await importSession(s);

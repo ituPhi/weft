@@ -1,6 +1,8 @@
 import type { Connection } from "@ladybugdb/core";
 
-export const schemaVersion = 2;
+export const schemaVersion = 5;
+
+const previousTable = "PREVIOUS (FROM Entry TO Entry)";
 
 async function queryRows(connection: Connection, query: string) {
   const result = await connection.query(query);
@@ -15,7 +17,10 @@ async function queryRows(connection: Connection, query: string) {
   }
 }
 
-export async function ensureSchema(connection: Connection): Promise<void> {
+export async function ensureSchema(
+  connection: Connection,
+  { upgradeV4 = false } = {},
+): Promise<void> {
   const tables = await queryRows(connection, "CALL show_tables() RETURN name");
   if (tables.length === 0) {
     // Commit the schema and its version together, or leave neither behind.
@@ -36,10 +41,14 @@ export async function ensureSchema(connection: Connection): Promise<void> {
       );
       await queryRows(
         connection,
-        "CREATE NODE TABLE Takeaway (id STRING PRIMARY KEY, text STRING, kind STRING, scope STRING)",
+        `CREATE NODE TABLE Takeaway (
+          id STRING PRIMARY KEY, text STRING, scope STRING, entities STRING[], openQuestions STRING[],
+          eventScore DOUBLE, factScore DOUBLE, howToScore DOUBLE, preferenceScore DOUBLE
+        )`,
       );
       for (const definition of [
         "HAS_ENTRY (FROM Session TO Entry)",
+        previousTable,
         "HAS_TAKEAWAY (FROM Session TO Takeaway)",
         "CITES (FROM Takeaway TO Entry)",
         "ANSWERS (FROM Takeaway TO Takeaway)",
@@ -83,6 +92,22 @@ export async function ensureSchema(connection: Connection): Promise<void> {
   ) {
     throw new Error("Invalid Weft schema metadata.");
   }
+  if (metadata.version === 4 && upgradeV4) {
+    await queryRows(connection, "BEGIN TRANSACTION");
+    try {
+      await queryRows(connection, `CREATE REL TABLE ${previousTable}`);
+      await queryRows(
+        connection,
+        `MATCH (s:WeftSchema {id: 'weft'}) SET s.version = ${schemaVersion}`,
+      );
+      await queryRows(connection, "COMMIT");
+    } catch (error) {
+      await queryRows(connection, "ROLLBACK").catch(() => {});
+      throw error;
+    }
+    return;
+  }
+
   if (metadata.version !== schemaVersion) {
     throw new Error(
       `Expected Weft schema v${schemaVersion}, found v${metadata.version}. No migration was run.`,

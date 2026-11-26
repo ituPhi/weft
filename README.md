@@ -13,9 +13,9 @@ pnpm install --frozen-lockfile
 pnpm run dev
 ```
 
-`pnpm run dev` builds Weft and starts the server. The server prints its address and binds to `127.0.0.1`. The default port is `3847` (override with `WEFT_PORT`). The development database is `.local/weft.lbdb`. It persists across restarts and `.local/` is ignored by Git. On startup Weft prints the absolute path and checks the schema version. It initializes an empty database as v2 but does not upgrade or reset an existing database.
+`pnpm run dev` builds Weft and starts the server. The server prints its address and binds to `127.0.0.1`. The default port is `3847` (override with `WEFT_PORT`). The development database is `.local/weft.lbdb`. It persists across restarts and `.local/` is ignored by Git. On startup Weft prints the absolute path and checks the schema version. It initializes an empty database as v5 but does not upgrade or reset an existing database.
 
-If your development file predates schema versioning, stop Weft and move that file to an unused backup path (for example, `mv -n .local/weft.lbdb .local/weft-unversioned.lbdb`). Then `pnpm run dev` can create an empty v2 file at the usual path. This preserves the old file; it does not import old messages.
+If your default database is v3 or older, leave it untouched. To use a separate v5 file, run `export WEFT_DB_PATH="$PWD/.local/weft-v5.lbdb"` from the Weft repo before starting the server or Pi. Use the same absolute path for import and inspection. Since v4, Weft stores `Takeaway.entities` and `Takeaway.openQuestions` as string lists; re-extract in a fresh approved run rather than inventing missing annotations.
 
 From another terminal, run this twice:
 
@@ -28,7 +28,7 @@ curl -sS http://127.0.0.1:3847/messages \
 Both requests should return `{"ok":true}`. Inspect the database from the repo root with the matching LadybugDB CLI (`lbug` 0.22.3):
 
 ```sh
-lbug --read_only .local/weft.lbdb <<'CYPHER'
+lbug --read_only "${WEFT_DB_PATH:-.local/weft.lbdb}" <<'CYPHER'
 MATCH (m:Entry)
 WHERE m.role IN ['user', 'assistant']
 RETURN m.sessionId, m.entryId, m.role, m.text
@@ -49,7 +49,7 @@ Biome respects `.gitignore`, so generated output and local data stay untouched.
 
 ## Import a processed run
 
-Stop the server, build with `pnpm run build`, then run `node scripts/import-session-graph.mjs <run-directory> .local/weft.lbdb`. The importer reads the parent manifest, reviewed transcripts, original session metadata, per-session `result.json`, and `relationships.json`. If the run has one `after-links-*` directory, its per-session passages take precedence; multiple revision directories are rejected rather than guessed. Reimporting refreshes those passages without duplicating takeaways or citations. The batch writes in one transaction. Open the database read-only and try:
+Stop the server, build with `pnpm run build`, then run `node scripts/import-session-graph.mjs <run-directory> "${WEFT_DB_PATH:-.local/weft.lbdb}"`. The importer reads the parent manifest, reviewed transcripts, original session metadata, per-session `result.json`, and `relationships.json`. If the run has one `after-links-*` directory, its per-session passages take precedence; multiple revision directories are rejected rather than guessed. Reimporting refreshes those passages without duplicating takeaways or citations. The batch writes in one transaction. Open the database read-only and try:
 
 ```cypher
 MATCH (s:Session)-[:HAS_TAKEAWAY]->(t:Takeaway)-[:CITES]->(e:Entry)

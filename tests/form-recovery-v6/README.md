@@ -1,0 +1,13 @@
+# Form recovery: v6 linking experiment
+
+From the repository root, `bash tests/form-recovery-v6/run.sh` creates three fresh synthetic Pi sessions, runs extraction through import, and checks the resulting graph. Requires configured Pi authentication, Node 24+, pnpm dependencies and `OPENAI_API_KEY`. It uses paid model calls, not a deterministic offline fixture. The script refuses to overwrite existing artifacts.
+
+Expected and observed on the first run: three pairs nominated, two rejected, one `ANSWERS` edge from C (reported successful recovery) to A (open question). B (button copy edit) stayed unlinked. The database check followed both citations to the original user statements. This validates the full pipeline on one controlled case, not general recall.
+
+The database is `.local/weft-v6.lbdb`: v6 identifies this dataset, while its storage schema is v5. To repeat only the read-only assertions without model calls:
+
+```sh
+node tests/form-recovery-v6/verify.mjs .local/weft-v6.lbdb .local/form-recovery-v6/manifest.json
+```
+
+Sessions, model outputs, and database files are local artifacts and are not committed.

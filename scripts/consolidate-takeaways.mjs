@@ -33,7 +33,7 @@ const task = await readFile(
   new URL("../prompts/consolidate-takeaways.md", import.meta.url),
   "utf8",
 );
-const instructions = `${task}\nUse the following definitions to interpret kind and scope. The labels are hints, not evidence.\n\n${labelGuide}`;
+const instructions = `${task}\nUse the following definitions to interpret the four independent scores and scope. The scores and scope are hints, not evidence.\n\n${labelGuide}`;
 const response = await fetch("https://api.openai.com/v1/responses", {
   method: "POST",
   headers: {

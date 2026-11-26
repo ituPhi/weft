@@ -11,7 +11,7 @@ Each manifest record binds an existing consolidation result to its reviewed tran
 ## What goes into the graph
 
 - One consolidation node per frozen branch, with its passage and source identity.
-- `Consolidation → HAS_TAKEAWAY → Takeaway → CITES → SourceEntry`. Keep takeaway text, kind and scope. A source entry is identified by `(session ID, entry ID)`; keep its reviewed blocks together in source order. Reject unresolved citations. Don't depend on the live Message table: hindsight inputs can include tool events.
+- `Consolidation → HAS_TAKEAWAY → Takeaway → CITES → SourceEntry`. Keep takeaway text and scope. Schema v3 uses four independent scores instead of the original single kind. A source entry is identified by `(session ID, entry ID)`; keep its reviewed blocks together in source order. Reject unresolved citations. Don't depend on the live Message table: hindsight inputs can include tool events.
 - If Pi explicitly records a fork and the parent is present, record that lineage separately. The last included entry of the parent snapshot need not be the fork point. Do not infer ancestry from timestamps or similarity.
 - A semantic edge runs **later consolidation → earlier consolidation**. It carries `follows_up` or `corrects`, a short explanation, and the two supporting takeaway IDs. This is a proposed interpretation, not a mutation of either source. A correction requires evidence that an earlier assertion was wrong; answering a previously open question is a follow-up. No edge for mere topical overlap, ambiguity, or insufficient support.
 

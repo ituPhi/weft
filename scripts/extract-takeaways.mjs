@@ -37,4 +37,19 @@ const text = result.output
   .map((part) => part.text)
   .join("\n");
 if (!text) throw new Error("No takeaway text returned.");
-console.log(text);
+const extracted = JSON.parse(text);
+if (!Array.isArray(extracted?.takeaways))
+  throw new Error("Expected takeaways.");
+for (const takeaway of extracted.takeaways) {
+  for (const field of ["entities", "openQuestions"]) {
+    if (
+      !Array.isArray(takeaway?.[field]) ||
+      takeaway[field].some((item) => typeof item !== "string" || !item.trim())
+    ) {
+      throw new Error(
+        `Expected takeaway.${field} to be a list of nonempty strings.`,
+      );
+    }
+  }
+}
+console.log(JSON.stringify(extracted, null, 2));

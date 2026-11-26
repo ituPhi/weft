@@ -28,6 +28,16 @@ WEFT_CAPTURE=0 pi \
   -e "$HOME/Documents/dev/weft/extensions/weft-mem.ts"
 ```
 
+## Vector search setup
+
+Install the official vector extension using the `lbug` CLI that matches the project's LadybugDB version. This checks local tooling without opening the Weft database:
+
+```sh
+printf 'INSTALL vector;\nLOAD EXTENSION vector;\n' | lbug :memory:
+```
+
+When embedding support is added, use OpenAI's `text-embedding-3-small` (1,536 dimensions by default) with the existing `OPENAI_API_KEY`. Keep the key in the environment or the Git-ignored `.env` file. Weft does not generate or store embeddings yet.
+
 ## Keep session data private
 
 Keep transcripts, run outputs, and the development database under `.local/`, outside Git. Selecting a session is not permission to upload it: review the prepared text and obtain approval before calling external models.

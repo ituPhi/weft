@@ -11,7 +11,7 @@ Use codemode: `text(await tools.weft_query({cypher: "MATCH ..."}))`. The tool re
 ## Find the right layer
 
 - **Consolidation** (`Session.passage`): an overview of a session, not a primary source. Start here for a broad handoff. Session properties include `id`, `project`, `cwd`, `startedAt`, and `endedAt`. The session checkout may differ from the implementation worktree.
-- **Takeaway** (`Takeaway.text`): an extracted interpretation with `id`, `kind`, and `scope`. For a specific question, search takeaway text directly and restrict by session project when known.
+- **Takeaway** (`Takeaway.text`): an extracted interpretation with `id` and `scope`. In v4, `entities` and `openQuestions` are string lists; questions describe session-end uncertainty, not necessarily current state. Since v3, `eventScore`, `factScore`, `howToScore`, and `preferenceScore` are independent hints, not evidence. For “How did we do this?”, search takeaway text within the project and order relevant results by `t.howToScore DESC`. On older databases, search by text without scores.
 - **Evidence** (`Entry`): a reviewed session entry, not necessarily the full original. It has `entryId`, `role`, `timestamp`, and `text`. `(Session)-[:HAS_ENTRY]->(Entry)` identifies membership. To justify a claim, walk `(Session)-[:HAS_TAKEAWAY]->(Takeaway)-[:CITES]->(Entry)`.
 
 ## Open the source before citing it
@@ -24,6 +24,10 @@ LIMIT 8
 ```
 
 Inspect the excerpt. If it ends before the supporting detail, fetch that entry's full `e.text` by session and entry ID. An ID alone or empty excerpt does not support a citation. If no accessible source supports the claim, say so. A user request shows intent; an assistant saying a test passed shows a _reported_ result. Omitted tool output cannot verify it independently. Give the answer first, then cite the session and entry you actually read. Describe past state as past unless separately verified today.
+
+## Read around a citation
+
+In v5, `(later:Entry)-[:PREVIOUS]->(earlier:Entry)` links neighboring reviewed entries on the imported branch. Follow an outgoing edge for the entry before the citation and an incoming edge for the entry after it. Start with one hop each way. These neighbors are context, not part of the original citation. Missing links do not prove there was no surrounding conversation.
 
 ## Follow a change across sessions
 
