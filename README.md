@@ -2,7 +2,7 @@
 
 Weft gives Pi a local memory of selected sessions. It turns reviewed conversations into short passages and takeaways that point back to their sources. A fresh Pi session can search that graph and read the evidence itself.
 
-**[How memory works: from session to cited answer](docs/memory-pipeline.md)** — the pipeline in two diagrams, with commands for each stage.
+**[How memory works: from session to cited answer](docs/memory-pipeline.md)** — the pipeline in two diagrams, with commands for each stage. See [live linking experiments](docs/linking-experiments.md) for what the selector nominated, what the judge accepted, and what we verified in the database.
 
 ## Try it locally
 
