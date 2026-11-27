@@ -1,12 +1,20 @@
 import { readFile } from "node:fs/promises";
 
-const [dbPath, approvedIdsPath, ...extra] = process.argv.slice(2);
-if (!dbPath || !approvedIdsPath || extra.length) {
+import { requireRepoMemory } from "../lib/repo-memory.mjs";
+
+const args = process.argv.slice(2);
+if (args.length !== 1 && args.length !== 2) {
   throw new Error(
-    "Usage: node scripts/index-takeaways.mjs <db-file> <approved-ids.json>",
+    "Usage: node scripts/index-takeaways.mjs [db-file] <approved-ids.json>",
   );
 }
 
+const approvedIdsPath = args.at(-1);
+const dbPath =
+  args.length === 2
+    ? args[0]
+    : process.env.WEFT_DB_PATH ||
+      (await requireRepoMemory(process.cwd())).dbPath;
 const ids = JSON.parse(await readFile(approvedIdsPath, "utf8"));
 if (
   !Array.isArray(ids) ||

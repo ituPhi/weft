@@ -3,7 +3,12 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { Type } from "typebox";
-import { evidenceWeft, queryWeft, searchWeft } from "./weft-query.mjs";
+import {
+  evidenceWeft,
+  memoryForCwd,
+  queryWeft,
+  searchWeft,
+} from "./weft-query.mjs";
 
 const endpoint = "http://127.0.0.1:3847/messages";
 
@@ -51,12 +56,13 @@ export default function weftMem(pi: ExtensionAPI) {
           ],
           details: {},
         };
+      const cwd = ctx.cwd ?? ctx.sessionManager.getCwd();
       const result =
         evidenceFor !== undefined
-          ? await evidenceWeft(evidenceFor, ctx.cwd)
+          ? await evidenceWeft(evidenceFor, cwd)
           : query !== undefined
-            ? await searchWeft(query, ctx.cwd)
-            : await queryWeft(cypher);
+            ? await searchWeft(query, cwd)
+            : await queryWeft(cypher, cwd);
       return {
         content: [{ type: "text", text: JSON.stringify(result) }],
         details: result,
@@ -70,12 +76,25 @@ export default function weftMem(pi: ExtensionAPI) {
     seen = ctx.sessionManager.getEntries().length;
   });
 
-  pi.on("agent_end", (_event, ctx) => {
+  pi.on("agent_end", async (_event, ctx) => {
     const session = ctx.sessionManager;
     const entries = session.getEntries();
     const fresh = entries.slice(seen);
     seen = entries.length;
-    if (!session.getSessionFile()) return;
+    if (!session.getSessionFile() || !fresh.length) return;
+
+    const cwd = session.getCwd();
+    let memory: Awaited<ReturnType<typeof memoryForCwd>>;
+    try {
+      memory = await memoryForCwd(ctx.cwd ?? cwd);
+    } catch (error) {
+      if (ctx.hasUI)
+        ctx.ui.notify(
+          `Weft capture skipped: ${error instanceof Error ? error.message : String(error)}`,
+          "warning",
+        );
+      return;
+    }
 
     for (const entry of fresh) {
       if (entry.type !== "message") continue;
@@ -95,7 +114,9 @@ export default function weftMem(pi: ExtensionAPI) {
       const message = {
         sessionId: session.getSessionId(),
         entryId: entry.id,
-        project: session.getCwd(),
+        project: memory.project,
+        cwd,
+        repository: memory.repository,
         role,
         timestamp: entry.timestamp,
         text,

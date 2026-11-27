@@ -8,11 +8,15 @@
   "engines": {
     "node": ">=24"
   },
+  "bin": {
+    "weft": "scripts/weft.mjs"
+  },
   "scripts": {
+    "weft": "node scripts/weft.mjs",
     "sessions": "node scripts/select-sessions.mjs",
     "typecheck": "tsc --noEmit && tsc -p extensions",
     "build": "tsc",
-    "dev": "mkdir -p .local && pnpm run build && WEFT_DB_PATH=${WEFT_DB_PATH:-.local/weft.lbdb} node dist/index.js",
+    "dev": "pnpm run build && node dist/index.js",
     "lint": "biome lint .",
     "format": "biome format --write .",
     "check": "biome check . && pnpm run typecheck"

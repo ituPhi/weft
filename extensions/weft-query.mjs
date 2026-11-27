@@ -1,15 +1,18 @@
 import { createRequire } from "node:module";
-import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
+import { requireRepoMemory } from "../lib/repo-memory.mjs";
 
 // Load the native binding through Node rather than Pi's TypeScript loader.
 const require = createRequire(import.meta.url);
-const defaultPath = fileURLToPath(
-  new URL("../.local/weft.lbdb", import.meta.url),
-);
-
-function databasePath() {
-  return resolve(process.env.WEFT_DB_PATH || defaultPath);
+export async function memoryForCwd(cwd) {
+  const { WEFT_DB_PATH, WEFT_PROJECT } = process.env;
+  if (WEFT_DB_PATH)
+    return {
+      dbPath: resolve(WEFT_DB_PATH),
+      project: resolve(WEFT_PROJECT || cwd),
+      repository: undefined,
+    };
+  return { ...(await requireRepoMemory(cwd)), repository: true };
 }
 
 export async function searchWeft(query, cwd) {
@@ -18,19 +21,18 @@ export async function searchWeft(query, cwd) {
       "Semantic search is disabled. Enable WEFT_SEMANTIC_SEARCH=1 to send search questions to OpenAI.",
     );
   if (!query.trim()) throw new Error("Provide a non-empty search question.");
+  const { dbPath, project } = await memoryForCwd(cwd);
   const url = new URL("../dist/takeaway-search.js", import.meta.url);
   const { createTakeawaySearch } = await import(url.href);
-  return createTakeawaySearch(databasePath()).searchTakeaways({
-    project: resolve(process.env.WEFT_PROJECT || cwd),
-    query,
-  });
+  return createTakeawaySearch(dbPath).searchTakeaways({ project, query });
 }
 
-export async function queryWeft(cypher) {
+export async function queryWeft(cypher, cwd) {
   const statement = cypher.trim().replace(/;$/, "");
   if (!/^MATCH\s/i.test(statement) || statement.includes(";"))
     throw new Error("Use one MATCH query per call.");
-  return readRows(statement);
+  const { dbPath } = await memoryForCwd(cwd);
+  return readRows(dbPath, statement);
 }
 
 export async function evidenceWeft(ids, cwd) {
@@ -41,7 +43,9 @@ export async function evidenceWeft(ids, cwd) {
     ids.some((id) => typeof id !== "string" || !id.trim())
   )
     throw new Error("Pass one to five non-empty takeaway IDs.");
+  const { dbPath, project } = await memoryForCwd(cwd);
   return readRows(
+    dbPath,
     `
     MATCH (s:Session {project:$project})-[:HAS_TAKEAWAY]->(t:Takeaway)-[:CITES]->(e:Entry)
     WHERE t.id IN $ids AND e.sessionId = s.id
@@ -49,13 +53,13 @@ export async function evidenceWeft(ids, cwd) {
            e.role AS role, left(e.text, 1200) AS excerpt, size(e.text) > 1200 AS excerptTruncated
     ORDER BY takeawayId, entryId LIMIT 51
   `,
-    { project: resolve(process.env.WEFT_PROJECT || cwd), ids },
+    { project, ids },
   );
 }
 
-async function readRows(statement, params) {
+async function readRows(dbPath, statement, params) {
   const { Database, Connection } = require("@ladybugdb/core");
-  const db = new Database(databasePath(), 0, true, true); // read-only
+  const db = new Database(dbPath, 0, true, true); // read-only
   const connection = new Connection(db);
   try {
     connection.setQueryTimeout(3000);

@@ -3,17 +3,18 @@ import { dirname, join } from "node:path";
 import { createHash } from "node:crypto";
 import { Connection, Database } from "@ladybugdb/core";
 import { ensureSchema } from "../dist/schema.js";
+import { requireRepoMemory } from "../lib/repo-memory.mjs";
 
 const [run, path, option, ...extra] = process.argv.slice(2);
 if (
   !run ||
-  !path ||
+  path?.startsWith("--") ||
   (option &&
     !["--upgrade-v4", "--upgrade-v5", "--upgrade-v6"].includes(option)) ||
   extra.length
 )
   throw new Error(
-    "Usage: node scripts/import-session-graph.mjs <run-directory> <db-file> [--upgrade-v4|--upgrade-v5|--upgrade-v6]",
+    "Usage: node scripts/import-session-graph.mjs <run-directory> [<db-file> [--upgrade-v4|--upgrade-v5|--upgrade-v6]]",
   );
 const json = async (path) => JSON.parse(await readFile(path, "utf8"));
 const revisions = (await readdir(run, { withFileTypes: true })).filter(
@@ -25,8 +26,14 @@ if (revisions.length > 1)
   );
 const base = dirname(run);
 const manifest = await json(join(base, "manifest.json"));
+if (typeof manifest.project !== "string" || !manifest.project.trim())
+  throw new Error("Manifest must specify the original session project path.");
+const explicitDbPath = path ?? process.env.WEFT_DB_PATH;
+const memory = explicitDbPath
+  ? { dbPath: explicitDbPath, project: manifest.project }
+  : await requireRepoMemory(manifest.project);
 const { edges } = await json(join(run, "relationships.json"));
-const db = new Database(path);
+const db = new Database(memory.dbPath);
 const conn = new Connection(db);
 const statements = new Map();
 async function query(sql, params) {
@@ -112,7 +119,7 @@ async function importSession(s) {
     .digest("hex");
   const params = {
     sid: s.sessionId,
-    project: manifest.project,
+    project: memory.project,
     cwd: header.cwd,
     leaf,
     start: header.timestamp,
@@ -146,7 +153,7 @@ async function importSession(s) {
         id: JSON.stringify([s.sessionId, entryId]),
         entryId,
         role: parts[0].role,
-        project: manifest.project,
+        project: memory.project,
         time: byId.get(entryId).timestamp,
         text: parts.flatMap((p) => (p.text ? [p.text] : [])).join("\n"),
         blocks: JSON.stringify(parts),

@@ -10,10 +10,12 @@ With Node.js 24 or newer and pnpm 10:
 
 ```sh
 pnpm install --frozen-lockfile
+pnpm run build
+pnpm run weft init
 pnpm run dev
 ```
 
-`pnpm run dev` builds Weft and starts the server. The server prints its address and binds to `127.0.0.1`. The default port is `3847` (override with `WEFT_PORT`). The development database is `.local/weft.lbdb`. It persists across restarts and `.local/` is ignored by Git. On startup Weft prints the absolute path and checks the schema version. It initializes an empty database as schema v7 but does not upgrade or reset an existing database.
+`pnpm run dev` builds Weft and starts the server. The server prints its address and binds to `127.0.0.1`. The default port is `3847` (override with `WEFT_PORT`). `weft init` creates a schema-v7 database under `<git-common-dir>/weft/memory.lbdb`, outside tracked files. From another Git repo, run `node /absolute/path/to/weft/scripts/weft.mjs init` there (or `weft init` if the CLI is on PATH). Start its capture server from that repo with `node /absolute/path/to/weft/dist/index.js`, not from the Weft installation. Main, linked worktrees and their subdirectories share memory; separate clones do not. Normal access to an uninitialized repo fails rather than silently opening another repo’s database. Init does not copy or upgrade older experiment files.
 
 If your default database is v3 or older, leave it untouched. To use a separate schema-v7 file, run `export WEFT_DB_PATH="$PWD/.local/weft-schema7.lbdb"` from the Weft repo before starting the server or Pi. Use the same absolute path for import and inspection. Since v4, Weft stores `Takeaway.entities` and `Takeaway.openQuestions` as string lists; re-extract in a fresh approved run rather than inventing missing annotations.
 
@@ -22,13 +24,13 @@ From another terminal, run this twice:
 ```sh
 curl -sS http://127.0.0.1:3847/messages \
   -H 'Content-Type: application/json' \
-  -d '{"sessionId":"demo","entryId":"1","project":"weft","role":"user","timestamp":"2026-01-01T00:00:00Z","text":"Hello, Weft"}'
+  -d "$(node -e 'console.log(JSON.stringify({sessionId:"demo",entryId:"1",project:process.cwd(),role:"user",timestamp:"2026-01-01T00:00:00Z",text:"Hello, Weft"}))')"
 ```
 
 Both requests should return `{"ok":true}`. Inspect the database from the repo root with the matching LadybugDB CLI (`lbug` 0.22.3):
 
 ```sh
-lbug --read_only "${WEFT_DB_PATH:-.local/weft.lbdb}" <<'CYPHER'
+lbug --read_only "$(git rev-parse --path-format=absolute --git-common-dir)/weft/memory.lbdb" <<'CYPHER'
 MATCH (m:Entry)
 WHERE m.role IN ['user', 'assistant']
 RETURN m.sessionId, m.entryId, m.role, m.text
@@ -49,7 +51,7 @@ Biome respects `.gitignore`, so generated output and local data stay untouched.
 
 ## Import a processed run
 
-Stop the server, build with `pnpm run build`, then run `node scripts/import-session-graph.mjs <run-directory> "${WEFT_DB_PATH:-.local/weft.lbdb}"`. The importer reads the parent manifest, reviewed transcripts, original session metadata, per-session `result.json`, and `relationships.json`. If the run has one `after-links-*` directory, its per-session passages take precedence; multiple revision directories are rejected rather than guessed. Reimporting refreshes those passages without duplicating takeaways or citations. The batch writes in one transaction. Open the database read-only and try:
+Stop the server, build with `pnpm run build`, then run `node scripts/import-session-graph.mjs <run-directory>`. The importer reads the parent manifest, reviewed transcripts, original session metadata, per-session `result.json`, and `relationships.json`. If the run has one `after-links-*` directory, its per-session passages take precedence; multiple revision directories are rejected rather than guessed. Reimporting refreshes those passages without duplicating takeaways or citations. The batch writes in one transaction. Open the database read-only and try:
 
 ```cypher
 MATCH (s:Session)-[:HAS_TAKEAWAY]->(t:Takeaway)-[:CITES]->(e:Entry)
@@ -64,7 +66,7 @@ From the repo root, launch the `weft-mem` extension in query-only mode (no captu
 WEFT_CAPTURE=0 pi --no-extensions -e builtin:codemode -e ./extensions/weft-mem.ts
 ```
 
-Ask Pi to use `weft_query` through codemode. It accepts one Cypher `MATCH` query, opens `.local/weft.lbdb` read-only for each call, and returns up to 50 rows within a 24 KB row-data budget. Override the file with `WEFT_DB_PATH`. To also capture this session, start `pnpm run dev` and omit `WEFT_CAPTURE=0`.
+Ask Pi to use `weft_query` through codemode. It accepts one Cypher `MATCH` query, opens the current repository’s initialized database read-only for each call, and returns up to 50 rows within a 24 KB row-data budget. Override the file with `WEFT_DB_PATH`. To also capture this session, start `pnpm run dev` and omit `WEFT_CAPTURE=0`.
 
 ## Optional semantic search
 
@@ -73,12 +75,12 @@ Build with `pnpm run build` first. Index explicitly approved takeaway IDs in a s
 To index, put only the approved IDs in a JSON array (for example `["demo/takeaway-1"]`), then run:
 
 ```sh
-node --env-file-if-exists=.env scripts/index-takeaways.mjs "$WEFT_DB_PATH" .local/approved-ids.json
+node --env-file-if-exists=.env scripts/index-takeaways.mjs .local/approved-ids.json
 ```
 
 For an existing schema-v6 database, stop writers and reimport a matching run against a backup copy with `--upgrade-v6` before indexing. New databases use v7 directly. No `INSTALL vector` is needed for this exact-search implementation.
 
-Scope defaults to Pi's working directory. Set `WEFT_PROJECT` to the absolute project path stored on the imported sessions if searching from another checkout. Hits are starting points: pass one to five chosen IDs to `weft_query({evidenceFor: [hit.takeawayId]})` for local, project-scoped cited excerpts. This mode needs neither embeddings nor an API key. Raw `cypher` remains available for exploration.
+Normal scope is the Git common directory resolved from Pi’s working directory. The original checkout path remains on `Session.cwd`. For legacy or synthetic fixtures only, set `WEFT_DB_PATH` and `WEFT_PROJECT` explicitly to query a particular file and stored project. Hits are starting points: pass one to five chosen IDs to `weft_query({evidenceFor: [hit.takeawayId]})` for local, project-scoped cited excerpts. This mode needs neither embeddings nor an API key. Raw `cypher` remains available for exploration.
 
 ## Capture a test Pi session
 

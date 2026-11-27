@@ -1,17 +1,18 @@
 import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { resolve } from "node:path";
+import { isAbsolute, resolve } from "node:path";
 import { Connection, Database } from "@ladybugdb/core";
 import type { QueryResult } from "@ladybugdb/core";
+import { requireRepoMemory, resolveRepoMemory } from "../lib/repo-memory.mjs";
 import { ensureSchema, schemaVersion } from "./schema.js";
 
 const host = "127.0.0.1";
 const port = Number(process.env.WEFT_PORT ?? "3847");
-const dbPath = process.env.WEFT_DB_PATH;
+const legacyDbPath = process.env.WEFT_DB_PATH;
 const maxBodyBytes = 1024 * 1024;
 
-if (!dbPath || dbPath === ":memory:") {
-  throw new Error("Set WEFT_DB_PATH to a database file path.");
+if (legacyDbPath === ":memory:") {
+  throw new Error("WEFT_DB_PATH must point to a database file.");
 }
 if (!Number.isInteger(port) || port < 1 || port > 65535) {
   throw new Error("WEFT_PORT must be an integer from 1 to 65535.");
@@ -21,6 +22,7 @@ type Message = {
   sessionId: string;
   entryId: string;
   project: string;
+  cwd: string;
   role: "user" | "assistant";
   timestamp: string;
   text: string;
@@ -29,15 +31,26 @@ type Message = {
 function parseMessage(value: unknown): Message | undefined {
   if (typeof value !== "object" || value === null || Array.isArray(value))
     return;
-  const { sessionId, entryId, project, role, timestamp, text } =
-    value as Record<string, unknown>;
+  const {
+    sessionId,
+    entryId,
+    project,
+    cwd,
+    role,
+    timestamp,
+    text,
+    repository,
+  } = value as Record<string, unknown>;
   if (
+    (repository !== undefined && typeof repository !== "boolean") ||
+    (repository === true && serverProject === undefined) ||
     typeof sessionId !== "string" ||
     !sessionId.trim() ||
     typeof entryId !== "string" ||
     !entryId.trim() ||
     typeof project !== "string" ||
     !project.trim() ||
+    (cwd !== undefined && (typeof cwd !== "string" || !cwd.trim())) ||
     (role !== "user" && role !== "assistant") ||
     typeof timestamp !== "string" ||
     !Number.isFinite(Date.parse(timestamp)) ||
@@ -45,7 +58,15 @@ function parseMessage(value: unknown): Message | undefined {
     !text.trim()
   )
     return;
-  return { sessionId, entryId, project, role, timestamp, text };
+  return {
+    sessionId,
+    entryId,
+    project,
+    cwd: cwd ?? project,
+    role,
+    timestamp,
+    text,
+  };
 }
 
 function reply(response: ServerResponse, status: number, body: object): void {
@@ -58,7 +79,10 @@ function closeResult(result: QueryResult | QueryResult[]): void {
     rowset.close();
 }
 
-const databasePath = resolve(dbPath);
+// An explicit path keeps the legacy server usable outside a Git repository.
+const { dbPath: databasePath, project: serverProject } = legacyDbPath
+  ? { dbPath: resolve(legacyDbPath), project: undefined }
+  : await requireRepoMemory(process.cwd());
 console.log(`Weft database: ${databasePath}`);
 const db = new Database(databasePath);
 const connection = new Connection(db);
@@ -72,12 +96,22 @@ try {
   );
 }
 const insert = await connection.prepare(`
-  MERGE (s:Session {id: $sessionId}) ON CREATE SET s.project = $project, s.cwd = $project
+  MERGE (s:Session {id: $sessionId}) ON CREATE SET s.project = $project, s.cwd = $cwd
   MERGE (m:Entry {id: $id})
   ON CREATE SET m.sessionId = $sessionId, m.entryId = $entryId,
     m.project = $project, m.role = $role, m.timestamp = $timestamp, m.text = $text
   MERGE (s)-[:HAS_ENTRY]->(m)
 `);
+
+async function belongsToRepo(path: string, project: string): Promise<boolean> {
+  if (path === project) return true;
+  if (!isAbsolute(path)) return false;
+  try {
+    return (await resolveRepoMemory(path)).project === project;
+  } catch {
+    return false;
+  }
+}
 
 // Keep writes on this connection in order, even if requests overlap.
 let lastWrite = Promise.resolve();
@@ -136,6 +170,19 @@ const server = createServer(
     }
     if (!message)
       return reply(response, 400, { error: "Invalid message fields" });
+
+    if (serverProject) {
+      if (
+        !(await belongsToRepo(message.project, serverProject)) ||
+        (message.cwd !== message.project &&
+          !(await belongsToRepo(message.cwd, serverProject)))
+      ) {
+        return reply(response, 400, {
+          error: "Message is not for this repository",
+        });
+      }
+      message.project = serverProject;
+    }
 
     try {
       await store(message);

@@ -73,7 +73,7 @@ These are individual scripts, not one automatic job. From the repo root, use Nod
 
    ```sh
    pnpm run build
-   node scripts/import-session-graph.mjs "$run" "${WEFT_DB_PATH:-.local/weft.lbdb}"
+   node scripts/import-session-graph.mjs "$run" # initialized Git repository of manifest.project
    ```
 
 **Adding entry order to a v4 database?** With all database users stopped, copy the v4 file to a new path and run the same import against that copy with `--upgrade-v4` appended. This upgrades to the current schema without changing existing takeaways. For a schema-v5 copy, use `--upgrade-v5` instead. Schema v6 adds `SUPERSEDES` and `CONFLICTS_WITH`; upgrading does not rerun the judge. Reimport each matching run with its original Pi session files to backfill order; sessions not reimported and live-capture-only entries have no links.

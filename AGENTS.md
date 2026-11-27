@@ -16,7 +16,7 @@ Use Node 24 or newer. Install dependencies with `pnpm install --frozen-lockfile`
 
 ## Test Weft in Pi
 
-Run this from the project you want to test (for example, `ketzai-agent`). Pi keeps that project's context files, loads only the Weft skill, and exposes `weft_query` through codemode. Capture is disabled.
+After building Weft, run `node "$HOME/Documents/dev/weft/scripts/weft.mjs" init` once from the target repository. Linked worktrees share its Git-local database. Run this from the project you want to test (for example, `ketzai-agent`). Pi keeps that project's context files, loads only the Weft skill, and exposes `weft_query` through codemode. Capture is disabled.
 
 ```sh
 WEFT_CAPTURE=0 pi \
@@ -40,4 +40,4 @@ Semantic search uses exact cosine ranking on schema v7; it does not require the 
 
 ## Keep session data private
 
-Keep transcripts, run outputs, and the development database under `.local/`, outside Git. Selecting a session is not permission to upload it: review the prepared text and obtain approval before calling external models.
+Keep transcripts and run outputs in Git-ignored `.local/`. Repo databases live under `<git-common-dir>/weft/`; scratch databases can still live under `.local/`. Selecting a session is not permission to upload it: review the prepared text and obtain approval before calling external models.
