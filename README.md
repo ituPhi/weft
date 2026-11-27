@@ -78,7 +78,7 @@ node --env-file-if-exists=.env scripts/index-takeaways.mjs "$WEFT_DB_PATH" .loca
 
 For an existing schema-v6 database, stop writers and reimport a matching run against a backup copy with `--upgrade-v6` before indexing. New databases use v7 directly. No `INSTALL vector` is needed for this exact-search implementation.
 
-Scope defaults to Pi's working directory. Set `WEFT_PROJECT` to the absolute project path stored on the imported sessions if searching from another checkout. Hits are starting points: use `weft_query({cypher: ...})` to read the original citations.
+Scope defaults to Pi's working directory. Set `WEFT_PROJECT` to the absolute project path stored on the imported sessions if searching from another checkout. Hits are starting points: pass one to five chosen IDs to `weft_query({evidenceFor: [hit.takeawayId]})` for local, project-scoped cited excerpts. This mode needs neither embeddings nor an API key. Raw `cypher` remains available for exploration.
 
 ## Capture a test Pi session
 

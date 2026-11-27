@@ -10,15 +10,9 @@ Use codemode: `text(await tools.weft_query({cypher: "MATCH ..."}))`. The tool re
 
 ## Find a starting point by meaning
 
-The extension reports whether semantic search is enabled for this session. When enabled, start natural-language memory questions with semantic search before broadening to a scan. For exact names, IDs, or error codes, use a targeted Cypher lookup too; combine useful hits by takeaway ID before reading citations. When disabled, use Cypher alone. For semantic search, call `weft_query({query: "Did anonymous users lose their work?"})` to search takeaway text in the current project. This sends the question to OpenAI. Use either `query` or `cypher`, never both. Results include up to five hits and project coverage (`indexed` / `total`). If coverage is incomplete or semantic search is disabled, use local Cypher. Similarity is not evidence: follow the hit's takeaway ID to its cited entries before answering.
+The extension reports whether semantic search is enabled for this session. When enabled, start natural-language memory questions with semantic search before broadening to a scan. For exact names, IDs, or error codes, use a targeted Cypher lookup too; combine useful hits by takeaway ID before reading citations. When disabled, use local Cypher and evidence lookup. For semantic search, call `weft_query({query: "Did anonymous users lose their work?"})` to search takeaway text in the current project. This sends the question to OpenAI. Choose one mode per call. Results include up to five hits and project coverage (`indexed` / `total`). If coverage is incomplete or semantic search is disabled, use local Cypher. Similarity is not evidence: follow the hit's takeaway ID to its cited entries before answering.
 
-After semantic search, fetch evidence for the relevant **returned IDs**, not arbitrary citations. For example (substitute actual IDs):
-
-```cypher
-MATCH (t:Takeaway)-[:CITES]->(e:Entry)
-WHERE t.id IN ['<first hit ID>', '<second hit ID>']
-RETURN t.id, e.sessionId, e.entryId, e.role, e.text
-```
+After semantic search, fetch evidence for the relevant **returned IDs**, not arbitrary citations. Call `weft_query({evidenceFor: [hit.takeawayId]})` with one to five chosen IDs. This local read returns only citations in the current project. Each row includes the session ID, entry ID, role, excerpt and `excerptTruncated`; the outer `truncated` flag means more rows existed. If an excerpt ends before the supporting detail, read that specific entry with Cypher.
 
 Start with the hits that could answer the question. `LIMIT` alone does not scope a query. Broaden only if those citations are insufficient, and keep broader lookups within the project.
 

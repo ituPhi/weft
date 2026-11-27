@@ -27,7 +27,7 @@ test("semantic search shares the existing memory tool and requires explicit opt-
   assert.match((await call({})).content[0].text, /weft-memory/);
   await assert.rejects(
     call({ query: "question", cypher: "MATCH (t) RETURN t" }),
-    /not both/,
+    /one mode/,
   );
   await assert.rejects(call({ query: "question" }), /disabled/);
   await assert.rejects(call({ cypher: "CREATE (:Example)" }), /one MATCH/);

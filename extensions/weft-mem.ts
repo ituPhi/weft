@@ -3,7 +3,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { Type } from "typebox";
-import { queryWeft, searchWeft } from "./weft-query.mjs";
+import { evidenceWeft, queryWeft, searchWeft } from "./weft-query.mjs";
 
 const endpoint = "http://127.0.0.1:3847/messages";
 
@@ -23,15 +23,25 @@ export default function weftMem(pi: ExtensionAPI) {
     label: "Query Weft memory",
     exposure: "codemode",
     description:
-      "Pass cypher for a local read-only MATCH, query for opt-in semantic search (sends the question to OpenAI), or neither to read the bundled memory skill.",
+      "Pass cypher for a local read-only MATCH, query for opt-in semantic search (sends the question to OpenAI), evidenceFor for local project-scoped citations by takeaway ID, or no arguments for the memory skill.",
     parameters: Type.Object({
       cypher: Type.Optional(Type.String()),
       query: Type.Optional(Type.String()),
+      evidenceFor: Type.Optional(
+        Type.Array(Type.String({ minLength: 1 }), { minItems: 1, maxItems: 5 }),
+      ),
     }),
-    async execute(_id, { cypher, query }, _signal, _update, ctx) {
-      if (query !== undefined && cypher !== undefined)
-        throw new Error("Pass either query or cypher, not both.");
-      if (query === undefined && cypher === undefined)
+    async execute(_id, { cypher, query, evidenceFor }, _signal, _update, ctx) {
+      if (
+        [cypher, query, evidenceFor].filter((value) => value !== undefined)
+          .length > 1
+      )
+        throw new Error("Choose one mode: query, evidenceFor, or cypher.");
+      if (
+        query === undefined &&
+        cypher === undefined &&
+        evidenceFor === undefined
+      )
         return {
           content: [
             {
@@ -42,9 +52,11 @@ export default function weftMem(pi: ExtensionAPI) {
           details: {},
         };
       const result =
-        query !== undefined
-          ? await searchWeft(query, ctx.cwd)
-          : await queryWeft(cypher);
+        evidenceFor !== undefined
+          ? await evidenceWeft(evidenceFor, ctx.cwd)
+          : query !== undefined
+            ? await searchWeft(query, ctx.cwd)
+            : await queryWeft(cypher);
       return {
         content: [{ type: "text", text: JSON.stringify(result) }],
         details: result,

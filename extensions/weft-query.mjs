@@ -30,12 +30,38 @@ export async function queryWeft(cypher) {
   const statement = cypher.trim().replace(/;$/, "");
   if (!/^MATCH\s/i.test(statement) || statement.includes(";"))
     throw new Error("Use one MATCH query per call.");
+  return readRows(statement);
+}
+
+export async function evidenceWeft(ids, cwd) {
+  if (
+    !Array.isArray(ids) ||
+    !ids.length ||
+    ids.length > 5 ||
+    ids.some((id) => typeof id !== "string" || !id.trim())
+  )
+    throw new Error("Pass one to five non-empty takeaway IDs.");
+  return readRows(
+    `
+    MATCH (s:Session {project:$project})-[:HAS_TAKEAWAY]->(t:Takeaway)-[:CITES]->(e:Entry)
+    WHERE t.id IN $ids AND e.sessionId = s.id
+    RETURN t.id AS takeawayId, s.id AS sessionId, e.entryId AS entryId,
+           e.role AS role, left(e.text, 1200) AS excerpt, size(e.text) > 1200 AS excerptTruncated
+    ORDER BY takeawayId, entryId LIMIT 51
+  `,
+    { project: resolve(process.env.WEFT_PROJECT || cwd), ids },
+  );
+}
+
+async function readRows(statement, params) {
   const { Database, Connection } = require("@ladybugdb/core");
   const db = new Database(databasePath(), 0, true, true); // read-only
   const connection = new Connection(db);
   try {
     connection.setQueryTimeout(3000);
-    const result = await connection.query(statement);
+    const result = params
+      ? await connection.execute(await connection.prepare(statement), params)
+      : await connection.query(statement);
     try {
       const rows = [];
       let bytes = 0;
