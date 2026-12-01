@@ -1,0 +1,183 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import {
+  takeawayRelationTypes,
+  validateRelationProbabilities,
+} from "../lib/takeaway-relations.mjs";
+
+const distribution = {
+  adds_detail: 0.04,
+  answers_open_question: 0.06,
+  corrects: 0.08,
+  supersedes: 0.1,
+  conflicts_with: 0.12,
+  repeats: 0.21,
+  no_supported_link: 0.38,
+};
+const wire = Object.entries(distribution).map(([value, probability]) => ({
+  value,
+  probability,
+}));
+
+test("validates complete wire probabilities without renormalizing", () => {
+  assert.deepEqual(takeawayRelationTypes, {
+    adds_detail: "ADDS_DETAIL",
+    answers_open_question: "ANSWERS",
+    corrects: "CORRECTS",
+    supersedes: "SUPERSEDES",
+    conflicts_with: "CONFLICTS_WITH",
+    repeats: "REPEATS",
+  });
+  assert.deepEqual(validateRelationProbabilities(wire), distribution);
+  assert.deepEqual(validateRelationProbabilities(distribution), distribution);
+  for (const bad of [
+    undefined,
+    { ...distribution, other: 0 },
+    wire.slice(1),
+    [...wire.slice(1), wire[1]],
+    ...[null, { value: "other", probability: 0 }].map((entry) => [
+      entry,
+      ...wire.slice(1),
+    ]),
+    ...[-0.1, 1.1, NaN, Infinity, "0.04", null].map((probability) => [
+      { ...wire[0], probability },
+      ...wire.slice(1),
+    ]),
+  ]) {
+    assert.throws(() => validateRelationProbabilities(bad), /probabilities/);
+  }
+});
+
+test("relationship judge preserves supported and rejected decisions and preflights evidence", async (t) => {
+  const base = await mkdtemp(join(tmpdir(), "weft-relations-"));
+  t.after(() => rm(base, { recursive: true, force: true }));
+  const run = join(base, "run");
+  const cases = join(base, "cases.json");
+  const save = (path, value) => writeFile(path, JSON.stringify(value));
+  const earlier = { text: "Earlier claim", evidence: ["turn"] };
+  const later = { text: "Later claim", evidence: ["turn"] };
+  const classified = (id) => join(run, id, "classified.json");
+  for (const [id, takeaways] of [
+    ["earlier", [earlier]],
+    ["later", [later, later]],
+  ]) {
+    await mkdir(join(run, id), { recursive: true });
+    await save(classified(id), { takeaways });
+    await save(join(base, `${id}.json`), [
+      { id: "turn", role: "user", text: `${id} evidence` },
+    ]);
+  }
+  await save(join(base, "manifest.json"), {
+    sessions: ["earlier", "later"].map((sessionId) => ({
+      sessionId,
+      transcript: `${sessionId}.json`,
+    })),
+  });
+  await save(cases, [
+    ["earl", 1, "lat", 1, "repeats"],
+    ["earl", 1, "lat", 2, "no_supported_link"],
+  ]);
+  const script = new URL(
+    "../scripts/test-session-relationships.mjs",
+    import.meta.url,
+  );
+  function judge(stub) {
+    return spawnSync(
+      process.execPath,
+      [
+        "--import",
+        `data:text/javascript,${encodeURIComponent(stub)}`,
+        script.pathname,
+        run,
+        cases,
+      ],
+      {
+        encoding: "utf8",
+        env: { ...process.env, OPENAI_API_KEY: "stub", WEFT_USAGE_LOG: "" },
+      },
+    );
+  }
+  const success = judge(`
+    import assert from 'node:assert/strict';
+    globalThis.fetch = async (_, { body }) => {
+      const { input, questions } = JSON.parse(body);
+      const { A, B } = JSON.parse(input);
+      assert.deepEqual(A.evidence.map((turn) => turn.id), ['turn']);
+      assert.deepEqual(B.evidence.map((turn) => turn.id), ['turn']);
+      assert.equal(questions[0].choices.length, 7);
+      assert.match(questions[0].instructions, /Separate occurrences/);
+      assert.match(questions[0].instructions, /proposal does not supersede/);
+      assert.match(questions[0].instructions, /ambiguous/);
+      const choice = B.ref.endsWith('-1') ? 'repeats' : 'no_supported_link';
+      return { ok: true, json: async () => ({ answers: [{
+        name: 'relation', type: 'choice', choice, confidence: 0.7, probabilities: ${JSON.stringify(wire)}
+      }] }) };
+    };
+  `);
+  assert.equal(success.status, 0, success.stderr);
+  const { edges, checks } = JSON.parse(
+    await readFile(join(run, "relationships.json"), "utf8"),
+  );
+  const supported = {
+    from: "later/takeaway-1",
+    relation: "repeats",
+    to: "earlier/takeaway-1",
+    probabilities: distribution,
+  };
+  assert.deepEqual(edges, [supported]);
+  assert.deepEqual(checks, [
+    { ...supported, expected: "repeats", confidence: 0.7 },
+    {
+      ...supported,
+      from: "later/takeaway-2",
+      relation: "no_supported_link",
+      expected: "no_supported_link",
+      confidence: 0.7,
+    },
+  ]);
+
+  const validAnswer = {
+    name: "relation",
+    type: "choice",
+    choice: "repeats",
+    probabilities: wire,
+  };
+  for (const answers of [
+    [{ ...validAnswer, name: "other" }],
+    [validAnswer, validAnswer],
+  ]) {
+    const failure = judge(
+      `globalThis.fetch = async () => ({ ok: true, json: async () => ({ answers: ${JSON.stringify(answers)} }) });`,
+    );
+    assert.equal(failure.status, 1);
+    assert.match(failure.stderr, /Missing valid relation decision/);
+  }
+
+  for (const evidence of [[], "turn", [null], ["undocumented"]]) {
+    await save(classified("later"), {
+      takeaways: [later, { ...later, evidence }],
+    });
+    const failure = judge(
+      `globalThis.fetch = () => { throw Error('Unexpected fetch'); };`,
+    );
+    assert.equal(failure.status, 1);
+    assert.match(
+      failure.stderr,
+      /(?:Invalid evidence references|Broken evidence reference): later\/takeaway-2/,
+    );
+    assert.doesNotMatch(failure.stderr, /Unexpected fetch/);
+  }
+
+  await save(classified("later"), { takeaways: [later, later] });
+  await save(join(base, "later.json"), [{ id: "turn" }]);
+  const failure = judge(
+    `globalThis.fetch = () => { throw Error('Unexpected fetch'); };`,
+  );
+  assert.equal(failure.status, 1);
+  assert.match(failure.stderr, /Invalid cited turn: later\/takeaway-1/);
+  assert.doesNotMatch(failure.stderr, /Unexpected fetch/);
+});

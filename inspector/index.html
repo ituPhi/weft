@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Weft Inspector</title>
+  <script type="module" src="/inspector.js"></script>
+  <style>
+    :root { color-scheme: light dark; font: 16px/1.55 system-ui, sans-serif; }
+    body { max-width: 76rem; margin: 0 auto; padding: 1.5rem; color: CanvasText; background: Canvas; overflow-wrap: anywhere; }
+    header { border-bottom: 1px solid GrayText; padding-bottom: 1rem; margin-bottom: 1.5rem; }
+    h1, h2, h3, p { margin: 0 0 .65rem; }
+    code { font-size: .85em; }
+    .layout { display: grid; grid-template-columns: minmax(13rem, 22rem) minmax(0, 1fr); gap: 2rem; }
+    .rail { border-inline-end: 1px solid GrayText; padding-inline-end: 1rem; }
+    .label { color: GrayText; font-size: .875rem; }
+    .prose { white-space: pre-wrap; }
+    a { color: LinkText; text-underline-offset: .18em; }
+    button { font: inherit; cursor: pointer; }
+    ul { list-style: none; margin: 0 0 1rem; padding: 0; }
+    li { padding: .7rem 0; border-bottom: 1px solid color-mix(in srgb, CanvasText 20%, Canvas); }
+    li > a { display: block; }
+    section { margin-top: 1.5rem; }
+    article { border: 1px solid GrayText; border-radius: .4rem; padding: .8rem; margin: .7rem 0; }
+    article :last-child { margin-bottom: 0; }
+    @media (max-width: 44rem) {
+      .layout { grid-template-columns: 1fr; }
+      .rail { border-inline-end: none; padding-inline-end: 0; }
+      #sessions { max-height: 12rem; overflow: auto; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Weft Inspector</h1>
+    <p class="label">Local · Read-only</p>
+  </header>
+  <div class="layout">
+    <nav class="rail" aria-labelledby="sessions-title">
+      <h2 id="sessions-title">Sessions</h2>
+      <ul id="sessions"></ul>
+      <p id="sessions-status" role="status"></p>
+      <button id="more-sessions" type="button" hidden>Load older sessions</button>
+    </nav>
+    <main id="detail" tabindex="-1" aria-live="polite">
+      <p>Select a session to explore its takeaways and cited messages.</p>
+    </main>
+  </div>
+</body>
+</html>

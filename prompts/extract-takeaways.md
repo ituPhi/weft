@@ -8,6 +8,7 @@ Select only the most important takeaways from the session as a whole, most impor
 
 ## Evidence
 
+- `origin` describes an entry relative to the declared parent session. Use `inherited` entries for context, not as evidence that this branch independently repeated or confirmed a claim. Prefer what the `new` entries add; cite both when needed. If an important fact is supported only by inherited entries, attribute it to earlier conversation, not this branch. `unknown` or missing origin establishes neither independence nor inheritance. Origin is not proof of truth or that a takeaway already exists.
 - Distinguish reported outcomes from verified outcomes.
 - Tool metadata omits arguments and outputs.
 - Do not infer standing permissions.

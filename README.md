@@ -1,23 +1,40 @@
 # Weft
 
-Weft gives Pi a local memory of selected sessions. It turns reviewed conversations into short passages and takeaways that point back to their sources. A fresh Pi session can search that graph and read the evidence itself.
+Weft gives [Pi](https://pi.dev/) a local memory of the sessions you choose. It turns reviewed conversations into takeaways that link to the original messages. A fresh Pi session can find a takeaway and check what was actually said, tested, or decided.
 
-**[How memory works: from session to cited answer](docs/memory-pipeline.md)** — the pipeline in two diagrams, with commands for each stage. See [live linking experiments](docs/linking-experiments.md) for how the earlier shortlist compares with judging every eligible pair, and what we verified in the database.
+## First retrieval benchmark
 
-## Try it locally
+Both fresh Pi sessions answered the same question correctly. With Weft, Pi cited **four original messages** (vs. zero without Weft), recovered more detail about what was tested, and answered in **35.5 s vs. 44.2 s**. The reported cost of the answer was **$0.047 vs. $0.094**.
 
-With Node.js 24 or newer and pnpm 10:
+[![Both agents answered correctly. Weft cited four original messages versus zero, used 55% fewer uncached input tokens, and cost half as much for the answer.](docs/assets/retrieval-benchmark-01.svg)](docs/retrieval-benchmarks.md)
+
+This was one question with one run per setup, not an average. Both could search the same transcripts. Weft used neither semantic search nor links between takeaways, and the comparison excludes the cost of building memory. [Read the setup, results, and limitations.](docs/retrieval-benchmarks.md)
+
+## Get started
+
+Requires Node.js 24 or newer and pnpm 10:
 
 ```sh
+git clone https://github.com/ituPhi/weft.git
+cd weft
 pnpm install --frozen-lockfile
 pnpm run build
 pnpm run weft init
-pnpm run dev
 ```
 
-`pnpm run dev` builds Weft and starts the server. The server prints its address and binds to `127.0.0.1`. The default port is `3847` (override with `WEFT_PORT`). `weft init` creates a schema-v8 database under `<git-common-dir>/weft/memory.lbdb`, outside tracked files. From another Git repo, run `node /absolute/path/to/weft/scripts/weft.mjs init` there (or `weft init` if the CLI is on PATH). Start its capture server from that repo with `node /absolute/path/to/weft/dist/index.js`, not from the Weft installation. Main, linked worktrees and their subdirectories share memory; separate clones do not. Normal access to an uninitialized repo fails rather than silently opening another repo’s database. Plain init does not upgrade existing files. For an existing v7 repo database, stop writers, back it up, then run `weft init --upgrade-v7` from that repo.
+This creates an empty database for the current Git repo. To populate it, follow the [memory pipeline guide](docs/memory-pipeline.md): select and review Pi sessions, extract takeaways, then import the graph. After import, [browse the evidence in your browser](#inspect-memory-in-a-browser) or [query it from Pi](#query-memory-from-pi). You don’t need the capture server for either.
 
-If your default database is v3 or older, leave it untouched. To use a separate fresh scratch file, run `export WEFT_DB_PATH="$PWD/.local/weft-schema8.lbdb"` from the Weft repo before starting the server or Pi. Use the same absolute path for import and inspection. Since v4, Weft stores `Takeaway.entities` and `Takeaway.openQuestions` as string lists; re-extract in a fresh approved run rather than inventing missing annotations.
+The database stays local. The pipeline’s model steps send reviewed text to OpenAI only after approval; inspecting the graph and following citations do not. Keep transcripts and run outputs in Git-ignored `.local/` directories.
+
+### Use Weft in another Git repo
+
+From the repo you want Weft to remember, run `node /absolute/path/to/weft/scripts/weft.mjs init` (or `weft init` if it’s on your PATH). The database is stored at `<git-common-dir>/weft/memory.lbdb`, outside tracked files. Linked worktrees share it; separate clones do not. An uninitialized repo does not fall back to another repo’s memory.
+
+Plain `init` creates a schema-v9 database but does not upgrade existing ones. For v7 or v8, stop writers, back up the database, then run `weft init --upgrade-v7` or `weft init --upgrade-v8` from the owning repo. For a legacy database you want to leave untouched, import into a separate scratch database and point inspection at it with `WEFT_DB_PATH`.
+
+## Smoke-test message capture (optional)
+
+Run `pnpm run dev` to build Weft and start the capture server on `127.0.0.1:3847` (override with `WEFT_PORT`). To start capture for another initialized Git repo, run `node /absolute/path/to/weft/dist/index.js` from that repo.
 
 From another terminal, run this twice:
 
@@ -41,7 +58,15 @@ CYPHER
 
 The `demo` session should have one row: the first write wins for each `(sessionId, entryId)` pair. Rerun the command to check for new writes.
 
+## Inspect memory in a browser
+
+Run `pnpm run weft inspect` and open the printed `http://127.0.0.1:…` URL. From another Git repo, run `node /absolute/path/to/weft/scripts/weft.mjs inspect` there. Set `WEFT_DB_PATH` to inspect a scratch database instead.
+
+Select an imported session, open a takeaway, and read the messages it cites. The capture smoke test saves messages but does not create takeaways. If you see no sessions or takeaways, check that you’ve imported a run into the database you’re browsing. Incoming and outgoing relationship links let you follow neighboring takeaways. The inspector is read-only, uses no external services, and closes the database after each request. If LadybugDB reports a lock, stop capture or import and reload. Stop the inspector with Ctrl+C.
+
 ## Development checks
+
+Exploratory PRs are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution and data-handling guidelines.
 
 - `pnpm run lint` checks for lint issues without changing files.
 - `pnpm run format` formats JavaScript, TypeScript, JSON, and Markdown in place.
@@ -78,13 +103,13 @@ To index, put only the approved IDs in a JSON array (for example `["demo/takeawa
 node --env-file-if-exists=.env scripts/index-takeaways.mjs .local/approved-ids.json
 ```
 
-For an existing schema-v6 database, stop writers and reimport a matching run against a backup copy with `--upgrade-v6` before indexing. New databases use v8 directly. No `INSTALL vector` is needed for this exact-search implementation.
+For an existing schema-v6 database, stop writers and reimport a matching run against a backup copy with `--upgrade-v6` before indexing. New databases use v9 directly. No `INSTALL vector` is needed for this exact-search implementation.
 
 Normal scope is the Git common directory resolved from Pi’s working directory. The original checkout path remains on `Session.cwd`. For legacy or synthetic fixtures only, set `WEFT_DB_PATH` and `WEFT_PROJECT` explicitly to query a particular file and stored project. Hits are starting points: pass one to five chosen IDs to `weft_query({evidenceFor: [hit.takeawayId]})` for local, project-scoped cited excerpts. This mode needs neither embeddings nor an API key. Raw `cypher` remains available for exploration.
 
 ## Live capture → Luna findings → Sol drafts
 
-See [live findings](docs/live-findings.md) for the opt-in path. It does not require the capture server and does not import historical sessions.
+See [live findings](docs/live-findings.md) for the opt-in path. It does not require the capture server and does not import historical sessions. For experiments with links between imported sessions, see [linking experiments](docs/linking-experiments.md).
 
 ## Capture a test Pi session
 

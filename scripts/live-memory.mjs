@@ -14,7 +14,7 @@ import {
 } from "../lib/live-worker.mjs";
 import { requireRepoMemory } from "../lib/repo-memory.mjs";
 
-const expectedSchema = 8;
+const expectedSchema = 9;
 
 async function withMemory(dbPath, readOnly, run) {
   const db = new Database(dbPath, 0, true, readOnly);

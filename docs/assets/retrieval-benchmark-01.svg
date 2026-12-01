@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="716" viewBox="0 0 1200 716" role="img" aria-labelledby="title desc">
+<title id="title">Both got it right. Weft showed its work.</title>
+<desc id="desc">One controlled retrieval trial. Weft cited four original messages versus zero, used 55% fewer uncached input tokens, and cost roughly half as much. It named the 38 focused tests and the overflow regression.</desc>
+<rect width="1200" height="716" fill="#f7f6ef"/>
+<g font-family="DejaVu Sans, sans-serif" fill="#173731">
+<text x="56" y="54" font-size="18" font-weight="bold" fill="#196452" letter-spacing="2">WEFT   /   RETRIEVAL BENCHMARK 01</text>
+<text x="53" y="137" font-size="55" font-weight="bold">Both got it right.</text>
+<text x="53" y="203" font-size="55" font-weight="bold">Weft showed its work.</text>
+<text x="56" y="253" font-size="23">Same model. Same project records. No hint to use memory.</text>
+<rect x="54" y="288" width="1092" height="178" rx="12" fill="#153e35"/>
+<path d="M415 317V438 M786 317V438" stroke="#61877a"/>
+<g fill="#fff" font-size="44" font-weight="bold"><text x="80" y="360">4 vs 0</text><text x="443" y="360">55% fewer</text><text x="815" y="360">½ the cost</text></g>
+<g fill="#e1f3e9" font-size="20"><text x="81" y="401">source messages cited</text><text x="444" y="401">uncached input tokens</text><text x="816" y="401">per answer, approximately</text></g>
+<g fill="#bdd5c9" font-size="17"><text x="81" y="434">Weft vs. control</text><text x="444" y="434">15,092 vs. 33,225</text><text x="816" y="434">$0.047 vs. $0.094</text></g>
+<text x="56" y="528" font-size="19" font-weight="bold" letter-spacing="1.4" fill="#196452">WHAT THE EXTRA EVIDENCE BOUGHT</text>
+<g font-size="25"><text x="56" y="573">The control reported green CI. Weft reported 38 focused tests passed</text><text x="56" y="610">and cited the check for saved plans pointing to edit buttons they didn’t have.</text></g>
+<path d="M56 646H1144" stroke="#bbc9be"/><text x="56" y="682" font-size="17" fill="#475c54">One question · One fresh session per arm · 35.5 s with Weft vs. 44.2 s without · Excludes memory-building costs</text>
+</g></svg>

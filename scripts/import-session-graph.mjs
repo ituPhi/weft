@@ -3,6 +3,10 @@ import { dirname, join } from "node:path";
 import { createHash } from "node:crypto";
 import { Connection, Database } from "@ladybugdb/core";
 import { ensureSchema } from "../dist/schema.js";
+import {
+  takeawayRelationTypes,
+  validateRelationProbabilities,
+} from "../lib/takeaway-relations.mjs";
 import { requireRepoMemory } from "../lib/repo-memory.mjs";
 
 const [run, path, option, ...extra] = process.argv.slice(2);
@@ -10,11 +14,17 @@ if (
   !run ||
   path?.startsWith("--") ||
   (option &&
-    !["--upgrade-v4", "--upgrade-v5", "--upgrade-v6"].includes(option)) ||
+    ![
+      "--upgrade-v4",
+      "--upgrade-v5",
+      "--upgrade-v6",
+      "--upgrade-v7",
+      "--upgrade-v8",
+    ].includes(option)) ||
   extra.length
 )
   throw new Error(
-    "Usage: node scripts/import-session-graph.mjs <run-directory> [<db-file> [--upgrade-v4|--upgrade-v5|--upgrade-v6]]",
+    "Usage: node scripts/import-session-graph.mjs <run-directory> [<db-file> [--upgrade-v4|--upgrade-v5|--upgrade-v6|--upgrade-v7|--upgrade-v8]]",
   );
 const json = async (path) => JSON.parse(await readFile(path, "utf8"));
 const revisions = (await readdir(run, { withFileTypes: true })).filter(
@@ -202,22 +212,30 @@ try {
     upgradeV4: option === "--upgrade-v4",
     upgradeV5: option === "--upgrade-v5",
     upgradeV6: option === "--upgrade-v6",
+    upgradeV7: option === "--upgrade-v7",
+    upgradeV8: option === "--upgrade-v8",
   });
   await query("BEGIN TRANSACTION");
   try {
     for (const s of manifest.sessions) await importSession(s);
-    for (const { from, relation, to } of edges) {
-      const type = new Map([
-        ["answers_open_question", "ANSWERS"],
-        ["corrects", "CORRECTS"],
-        ["adds_detail", "ADDS_DETAIL"],
-        ["supersedes", "SUPERSEDES"],
-        ["conflicts_with", "CONFLICTS_WITH"],
-      ]).get(relation);
-      if (!type) throw new Error(`Unknown relation ${relation}`);
+    for (const { from, relation, to, probabilities } of edges) {
+      if (!Object.hasOwn(takeawayRelationTypes, relation))
+        throw new Error(`Unknown relation ${relation}`);
+      const type = takeawayRelationTypes[relation];
+      // Older run files contain only the label. Never invent scores or erase
+      // an existing distribution when replaying one of those files.
+      const scores =
+        probabilities === undefined
+          ? undefined
+          : JSON.stringify(validateRelationProbabilities(probabilities));
       const rows = await query(
-        `MATCH (a:Takeaway {id:$src}), (b:Takeaway {id:$dst}) MERGE (a)-[:${type}]->(b) RETURN a.id`,
-        { src: from, dst: to },
+        `MATCH (s:Session {project:$project})-[:HAS_TAKEAWAY]->(a:Takeaway {id:$src}), (q:Session {project:$project})-[:HAS_TAKEAWAY]->(b:Takeaway {id:$dst}) WHERE s.id <> q.id MERGE (a)-[r:${type}]->(b) ${scores === undefined ? "" : "SET r.probabilities=$scores"} RETURN a.id`,
+        {
+          src: from,
+          dst: to,
+          project: memory.project,
+          ...(scores === undefined ? {} : { scores }),
+        },
       );
       if (rows.length !== 1) throw new Error("Missing edge endpoint");
     }

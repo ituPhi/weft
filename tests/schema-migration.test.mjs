@@ -10,6 +10,13 @@ import { ensureSchema } from "../dist/schema.js";
 
 const cli = fileURLToPath(new URL("../scripts/weft.mjs", import.meta.url));
 const vector = [1, ...Array(1535).fill(0)];
+const oldRelations = [
+  "ANSWERS",
+  "CORRECTS",
+  "ADDS_DETAIL",
+  "SUPERSEDES",
+  "CONFLICTS_WITH",
+];
 
 async function fixture(t) {
   const cwd = await mkdtemp(join(tmpdir(), "weft-schema-"));
@@ -53,7 +60,7 @@ async function seedOldSchema(query, version) {
   await query("CREATE NODE TABLE Entry (id STRING PRIMARY KEY, text STRING)");
   await query(
     `CREATE NODE TABLE Takeaway (id STRING PRIMARY KEY, text STRING${
-      version === 7
+      version >= 7
         ? ", embedding FLOAT[1536], embeddingModel STRING, embeddingTextHash STRING"
         : ""
     })`,
@@ -61,9 +68,17 @@ async function seedOldSchema(query, version) {
   await query("CREATE REL TABLE CITES (FROM Takeaway TO Entry)");
   if (version >= 5)
     await query("CREATE REL TABLE PREVIOUS (FROM Entry TO Entry)");
-  if (version >= 6) {
-    await query("CREATE REL TABLE SUPERSEDES (FROM Takeaway TO Takeaway)");
-    await query("CREATE REL TABLE CONFLICTS_WITH (FROM Takeaway TO Takeaway)");
+  for (const name of version >= 6 ? oldRelations : oldRelations.slice(0, 3))
+    await query(`CREATE REL TABLE ${name} (FROM Takeaway TO Takeaway)`);
+  if (version >= 8) {
+    await query(`CREATE NODE TABLE Finding (
+      id STRING PRIMARY KEY, project STRING, sessionId STRING, version STRING,
+      kind STRING, judgment STRING, status STRING, snapshot STRING, draft STRING
+    )`);
+    await query("CREATE REL TABLE FINDING_EVIDENCE (FROM Finding TO Entry)");
+    await query(`CREATE REL TABLE RELATED_TO (
+      FROM Entry TO Entry, findingId STRING, version STRING, relation STRING, judgment STRING
+    )`);
   }
   await query(`
     CREATE (t:Takeaway {id: 't', text: 'Takeaway text'}),
@@ -106,13 +121,63 @@ async function assertFindingGraph(query) {
   );
 }
 
-test("fresh init creates the v8 finding graph", async (t) => {
+async function assertTakeawayRelations(query) {
+  const json = '{"none":0.25}';
+  for (const name of [...oldRelations, "REPEATS"]) {
+    assert.deepEqual(
+      await query(`MATCH (a:Takeaway {id: 'a'}), (b:Takeaway {id: 'b'})
+        CREATE (a)-[r:${name} {probabilities: '${json}'}]->(b)
+        RETURN r.probabilities AS probabilities`),
+      [{ probabilities: json }],
+    );
+  }
+}
+
+test("fresh init creates the v9 takeaway relations and finding graph", async (t) => {
   const { init, withDb } = await fixture(t);
   init();
   await withDb(async (query) => {
-    await assertVersion(query, 8);
+    await assertVersion(query, 9);
     await query("CREATE (:Entry {id: 'e'}), (:Entry {id: 'other'})");
+    await query("CREATE (:Takeaway {id: 'a'}), (:Takeaway {id: 'b'})");
+    await assertTakeawayRelations(query);
     await assertFindingGraph(query);
+  });
+});
+
+test("v8 upgrade keeps old edges with null probabilities", async (t) => {
+  const { init, withDb } = await fixture(t);
+  await withDb(async (query) => {
+    await seedOldSchema(query, 8);
+    await assertFindingGraph(query);
+    await query("CREATE (:Takeaway {id: 'a'}), (:Takeaway {id: 'b'})");
+    for (const name of oldRelations) {
+      await query(`MATCH (a:Takeaway {id: 't'}), (b:Takeaway {id: 'b'})
+        CREATE (a)-[:${name}]->(b)`);
+    }
+  });
+  for (const args of [[], ["--upgrade-v7"]])
+    assert.throws(() => init(...args), /Expected Weft schema v9, found v8/);
+  await withDb((query) => assertVersion(query, 8));
+
+  init("--upgrade-v8");
+  init();
+  await withDb(async (query) => {
+    await assertVersion(query, 9);
+    for (const name of oldRelations) {
+      assert.deepEqual(
+        await query(`MATCH (:Takeaway {id: 't'})-[r:${name}]->(b:Takeaway)
+          RETURN b.id AS target, r.probabilities AS probabilities`),
+        [{ target: "b", probabilities: null }],
+      );
+    }
+    assert.deepEqual(
+      await query(
+        "MATCH (:Finding {id: 'f'})-[:FINDING_EVIDENCE]->(e:Entry) RETURN e.id AS source",
+      ),
+      [{ source: "e" }],
+    );
+    await assertTakeawayRelations(query);
   });
 });
 
@@ -125,14 +190,14 @@ test("v7 requires an explicit CLI upgrade and retains citations and vectors", as
   });
   assert.throws(
     () => init(),
-    /Expected Weft schema v8, found v7\. No migration was run\./,
+    /Expected Weft schema v9, found v7\. No migration was run\./,
   );
   await withDb((query) => assertVersion(query, 7));
 
   init("--upgrade-v7");
   init();
   await withDb(async (query) => {
-    await assertVersion(query, 8);
+    await assertVersion(query, 9);
     assert.deepEqual(
       await query(`
         MATCH (t:Takeaway)-[:CITES]->(e:Entry)
@@ -163,7 +228,7 @@ for (const version of [4, 5, 6]) {
         /No migration was run/,
       );
       await ensureSchema(connection, { [`upgradeV${version}`]: true });
-      await assertVersion(query, 8);
+      await assertVersion(query, 9);
       await assertFindingGraph(query);
       const tables = (await query("CALL show_tables() RETURN name")).map(
         ({ name }) => name,

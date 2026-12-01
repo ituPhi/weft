@@ -41,6 +41,31 @@ A **consolidation** is one short passage about the session. Its writer receives 
 
 For the separate **turn-by-turn candidate experiment**, see [Does the turn contain a memory?](memory-decisions.md). It replays reviewed evidence without importing or changing this graph.
 
+### Forked conversations in prepared transcripts
+
+Each block keeps its entry ID and an `origin`: `inherited` for an identical entry in the verified shared prefix, `new` for material outside the declared parent history (or a session with no declared parent), and `unknown` when that history cannot be verified. The check uses the direct parent in the same session directory and checkout, not text similarity, role filenames, or worktree names. Older prepared files remain unchanged; prepare a fresh review copy to see the labels. No parent-only messages are added. These labels do not merge graph nodes or prove a claim is independently verified.
+
+## Sol-first backfill (no live capture)
+
+Select finished sessions from the same project and review each prepared transcript before approving either provider. Complete the local selection and preparation steps below first. Set `batch` to the directory containing the reviewed manifest and `db` to the explicit experiment database. After building Weft, use a new run directory:
+
+```sh
+run="$batch/sol-first-01"
+node --env-file-if-exists=.env scripts/backfill-takeaways.mjs "$batch/manifest.json" "$run" --approve
+node scripts/import-session-graph.mjs "$run" "$db"
+```
+
+Sol reads the reviewed session **without Luna message annotations** and writes zero to three cited takeaways. Luna labels those takeaways, then evaluates eligible cross-session pairs using the claims and their original cited evidence. This path doesn't spend another Sol call writing a passage. It doesn't merge nodes, promote live drafts, generate embeddings, or touch the repo database unless explicitly imported there.
+
+For each pair, the question is: **What does later B establish about earlier A?** A restatement of the same claim with no substantive addition is `REPEATS`; a distinct occurrence is not automatically a repeat. A proposal to change a policy does not supersede it. When the evidence supports no relationship, keep the classifier verdict in the run but add no edge. A single session therefore yields no cross-session links.
+
+```cypher
+MATCH (later:Takeaway)-[r:REPEATS]->(earlier:Takeaway)
+RETURN later.text, earlier.text, r.probabilities
+```
+
+Schema v9 preserves the model's option probabilities as JSON on new supported links; historical links without distributions keep null. Use a fresh database for each independent judging experiment. To preserve a v8 database for continued use, explicitly upgrade a backup with `--upgrade-v8`; an upgrade does not rerun the judge. Scores are judgments about the relationship, not probabilities that a claim is true.
+
 ## Run the stages
 
 These are individual scripts, not one automatic job. From the repo root, use Node 24+, `pnpm install --frozen-lockfile`, and `fzf` for the picker. Keep inputs and outputs under the Git-ignored `.local/` directory. **Selecting is not permission to upload:** review the prepared text and obtain approval before the model steps, which send data to OpenAI and require `OPENAI_API_KEY`.
@@ -59,7 +84,7 @@ These are individual scripts, not one automatic job. From the repo root, use Nod
 
 4. **Judge every eligible cross-session pair.** We removed the model selector: it saved calls, but a skipped pair was indistinguishable from a rejected one in the graph. Within the manifest batch, compare A to B exactly once when they are from different sessions and A’s last cited message is strictly earlier than B’s first. Ties and overlapping citation windows are excluded. There is no shortlist or similarity threshold. This costs one decision per eligible pair (quadratic in the worst case).
 
-   Luna reads both claims, annotations, and cited turns, then chooses `ANSWERS`, `CORRECTS`, `ADDS_DETAIL`, `SUPERSEDES`, `CONFLICTS_WITH`, or no supported link. `relationships.json` records every verdict; only supported links go into consolidation and the graph. An optional second argument supplies explicit cases for targeted regression tests instead of the exhaustive walk.
+   Luna reads both claims, annotations, and cited turns, then chooses `ANSWERS`, `CORRECTS`, `ADDS_DETAIL`, `SUPERSEDES`, `CONFLICTS_WITH`, `REPEATS`, or no supported link. `relationships.json` records every verdict; only supported links go into consolidation and the graph. An optional second argument supplies explicit cases for targeted regression tests instead of the exhaustive walk.
 
    ```sh
    node scripts/test-session-relationships.mjs "$run"
@@ -84,6 +109,8 @@ These are individual scripts, not one automatic job. From the repo root, use Nod
 
 For a worked example showing exactly which pairs each stage accepted or rejected, see the [live linking experiment record](linking-experiments.md).
 
+For a measured comparison of fresh Pi sessions answering the same historical question with and without Weft, see the [first retrieval benchmark](retrieval-benchmarks.md).
+
 ## The reading path
 
 ```mermaid
@@ -92,7 +119,7 @@ flowchart TD
     T -->|CITES| E["Entry: reviewed historical source"]
     S -->|HAS_ENTRY| E
     E -->|PREVIOUS| B["Previous reviewed entry on the same branch"]
-    T -->|ANSWERS / CORRECTS / ADDS_DETAIL / SUPERSEDES / CONFLICTS_WITH| P["Earlier takeaway"]
+    T -->|ANSWERS / CORRECTS / ADDS_DETAIL / SUPERSEDES / CONFLICTS_WITH / REPEATS| P["Earlier takeaway"]
 ```
 
 For a broad handoff, start with the passage. For a specific question, Pi can search takeaways directly. In either case, follow `CITES` and **read the entry text before citing it**. Two takeaways pointing to the same entry are one source, not two witnesses. An assistant saying “the worktree was clean” supports _the handoff reported a clean worktree_, not _the worktree is clean today_.

@@ -1,5 +1,6 @@
 // Print a local review copy. This script never calls a model.
 import { readFile } from "node:fs/promises";
+import { branchOrigins } from "../lib/pi-lineage.mjs";
 import { redactPiText, walkPiBranch } from "../lib/pi-session.mjs";
 
 const [path] = process.argv.slice(2);
@@ -15,6 +16,7 @@ if (header.type !== "session" || ![2, 3].includes(header.version))
 
 const branch = walkPiBranch(entries, undefined, () => "Broken session branch.");
 
+const origins = await branchOrigins(path, header, branch);
 const callIds = new Map();
 function localCallId(id) {
   if (!id) return undefined;
@@ -50,4 +52,5 @@ for (const { id, type, message } of branch) {
       });
   }
 }
+for (const block of transcript) block.origin = origins.get(block.id);
 console.log(JSON.stringify(transcript, null, 2));
