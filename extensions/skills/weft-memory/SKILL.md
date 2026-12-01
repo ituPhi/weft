@@ -20,7 +20,7 @@ If a promising takeaway has no useful recorded link, try one more semantic searc
 
 ## Find the right layer
 
-- **Consolidation** (`Session.passage`): an overview of a session, not a primary source. Start here for a broad handoff. Session properties include `id`, `project`, `cwd`, `startedAt`, and `endedAt`. The session checkout may differ from the implementation worktree.
+- **Consolidation** (`Session.passage`): an overview of a session, not a primary source. Use it for a broad handoff when present. Sol-first runs normally leave it empty; read the session’s takeaways instead. Session properties include `id`, `project`, `cwd`, `startedAt`, and `endedAt`. The session checkout may differ from the implementation worktree.
 - **Takeaway** (`Takeaway.text`): an extracted interpretation with `id` and `scope`. In v4, `entities` and `openQuestions` are string lists; questions describe session-end uncertainty, not necessarily current state. Since v3, `eventScore`, `factScore`, `howToScore`, and `preferenceScore` are independent hints, not evidence. For “How did we do this?”, search takeaway text within the project and order relevant results by `t.howToScore DESC`. On older databases, search by text without scores.
 - **Evidence** (`Entry`): a reviewed session entry, not necessarily the full original. It has `entryId`, `role`, `timestamp`, and `text`. `(Session)-[:HAS_ENTRY]->(Entry)` identifies membership. To justify a claim, walk `(Session)-[:HAS_TAKEAWAY]->(Takeaway)-[:CITES]->(Entry)`.
 

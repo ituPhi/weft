@@ -22,7 +22,7 @@ pnpm run build
 pnpm run weft init
 ```
 
-This creates an empty database for the current Git repo. To populate it, follow the [memory pipeline guide](docs/memory-pipeline.md): select and review Pi sessions, extract takeaways, then import the graph. After import, [browse the evidence in your browser](#inspect-memory-in-a-browser) or [query it from Pi](#query-memory-from-pi). You don’t need the capture server for either.
+This creates an empty database for the current Git repo. To populate it, follow the [memory pipeline guide](docs/memory-pipeline.md): select and review Pi sessions, let Sol write cited takeaways and Luna classify and compare them, then import the graph. Takeaways are useful even if no pair qualifies for a link. After import, [browse the evidence in your browser](#inspect-memory-in-a-browser) or [query it from Pi](#query-memory-from-pi). You don’t need the capture server for either.
 
 The database stays local. The pipeline’s model steps send reviewed text to OpenAI only after approval; inspecting the graph and following citations do not. Keep transcripts and run outputs in Git-ignored `.local/` directories.
 
@@ -85,13 +85,15 @@ RETURN s.id, t.text, e.entryId LIMIT 5;
 
 ## Query memory from Pi
 
-From the repo root, launch the `weft-mem` extension in query-only mode (no capture server required):
+From the repository whose memory you want to read, launch Pi with the extension and its tools active (no capture server required). Set `WEFT_ROOT` to the Weft installation, not the target project:
 
 ```sh
-WEFT_CAPTURE=0 pi --no-extensions -e builtin:codemode -e ./extensions/weft-mem.ts
+WEFT_ROOT=/absolute/path/to/weft
+WEFT_CAPTURE=0 pi --no-extensions --tools +codemode,+weft_query \
+  -e builtin:codemode -e "$WEFT_ROOT/extensions/weft-mem.ts"
 ```
 
-Ask Pi to use `weft_query` through codemode. It accepts one Cypher `MATCH` query, opens the current repository’s initialized database read-only for each call, and returns up to 50 rows within a 24 KB row-data budget. Override the file with `WEFT_DB_PATH`. To also capture this session, start `pnpm run dev` and omit `WEFT_CAPTURE=0`.
+The extension also loads the Weft memory skill. `weft_query` is a Pi tool used through codemode, not a shell command. For a smoke test try `text(await tools.weft_query({cypher: "MATCH (t:Takeaway) RETURN count(t) AS n"}))` in codemode. In Cypher mode it accepts one `MATCH` query, opens the current repository’s initialized database read-only for each call, and returns up to 50 rows within a 24 KB row-data budget. Override the file with `WEFT_DB_PATH`. To also capture this session, start `pnpm run dev` and omit `WEFT_CAPTURE=0`.
 
 ## Optional semantic search
 

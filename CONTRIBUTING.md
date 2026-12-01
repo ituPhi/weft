@@ -15,6 +15,6 @@ Write in plain language so someone new to Weft can understand the change:
 3. **Why this approach:** Why is it a good fit? Name the main trade-off or a simpler alternative if it helps explain the choice.
 4. **How to verify:** Give the setup, commands or steps, and expected result so a reviewer can try it end to end. Run `pnpm run check` and the relevant tests; state what you actually verified and what you didn’t.
 
-For changes to behavior, run an end-to-end benchmark on a representative task. State what you’re measuring, compare against the current behavior with the same inputs, and report the observed results and limits. A synthetic input is fine; the benchmark should run the actual workflow, not a mock. For retrieval changes, follow the [retrieval benchmark protocol](docs/retrieval-benchmark-protocol.md). If the PR doesn’t change behavior (for example, a typo fix), say so and describe the check you ran instead.
+Retrieval benchmarks are on demand, not a PR gate. When one is requested, use the [benchmark protocol](docs/retrieval-benchmark-protocol.md) and the requested baseline (no Weft or a previous Weft version). Report what you measured and its limits. Otherwise describe the checks appropriate to the change.
 
 See the [README](README.md#get-started) for setup and [AGENTS.md](AGENTS.md) for command shortcuts.
