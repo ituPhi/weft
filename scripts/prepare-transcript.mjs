@@ -1,5 +1,6 @@
 // Print a local review copy. This script never calls a model.
 import { readFile } from "node:fs/promises";
+import { redactPiText, walkPiBranch } from "../lib/pi-session.mjs";
 
 const [path] = process.argv.slice(2);
 if (!path)
@@ -12,26 +13,7 @@ const [header, ...entries] = rows;
 if (header.type !== "session" || ![2, 3].includes(header.version))
   throw new Error("Expected a Pi v2/v3 session.");
 
-// Follow just the branch ending at the final recorded entry.
-const byId = new Map(entries.map((entry) => [entry.id, entry]));
-const branch = [];
-const seen = new Set();
-for (let id = entries.at(-1)?.id ?? null; id !== null; ) {
-  if (!byId.has(id) || seen.has(id)) throw new Error("Broken session branch.");
-  seen.add(id);
-  const entry = byId.get(id);
-  branch.push(entry);
-  id = entry.parentId;
-}
-
-function redact(text) {
-  return text
-    .replace(/https?:\/\/[^\s)]+/gi, "[URL omitted]")
-    .replace(
-      /\b(?:sk-[\w-]{16,}|gh[pousr]_[\w]{20,}|github_pat_[\w]{20,})\b/g,
-      "[credential omitted]",
-    );
-}
+const branch = walkPiBranch(entries, undefined, () => "Broken session branch.");
 
 const callIds = new Map();
 function localCallId(id) {
@@ -41,7 +23,7 @@ function localCallId(id) {
 }
 
 const transcript = [];
-for (const { id, type, message } of branch.reverse()) {
+for (const { id, type, message } of branch) {
   if (type !== "message") continue;
   const { role, content } = message;
   if (role === "toolResult") {
@@ -58,7 +40,7 @@ for (const { id, type, message } of branch.reverse()) {
     typeof content === "string" ? [{ type: "text", text: content }] : content;
   for (const block of blocks) {
     if (block.type === "text" && block.text.trim())
-      transcript.push({ id, role, text: redact(block.text.trim()) });
+      transcript.push({ id, role, text: redactPiText(block.text.trim()) });
     if (block.type === "toolCall")
       transcript.push({
         id,

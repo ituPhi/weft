@@ -1,6 +1,6 @@
 import type { Connection } from "@ladybugdb/core";
 
-export const schemaVersion = 7;
+export const schemaVersion = 8;
 
 const embeddingProperties = [
   "embedding FLOAT[1536]",
@@ -28,9 +28,35 @@ async function queryRows(connection: Connection, query: string) {
   }
 }
 
+// Called inside the same transaction that writes the schema version.
+async function createFindingTables(connection: Connection) {
+  await queryRows(
+    connection,
+    `CREATE NODE TABLE Finding (
+      id STRING PRIMARY KEY, project STRING, sessionId STRING, version STRING,
+      kind STRING, judgment STRING, status STRING, snapshot STRING, draft STRING
+    )`,
+  );
+  await queryRows(
+    connection,
+    "CREATE REL TABLE FINDING_EVIDENCE (FROM Finding TO Entry)",
+  );
+  await queryRows(
+    connection,
+    `CREATE REL TABLE RELATED_TO (
+      FROM Entry TO Entry, findingId STRING, version STRING, relation STRING, judgment STRING
+    )`,
+  );
+}
+
 export async function ensureSchema(
   connection: Connection,
-  { upgradeV4 = false, upgradeV5 = false, upgradeV6 = false } = {},
+  {
+    upgradeV4 = false,
+    upgradeV5 = false,
+    upgradeV6 = false,
+    upgradeV7 = false,
+  } = {},
 ): Promise<void> {
   const tables = await queryRows(connection, "CALL show_tables() RETURN name");
   if (tables.length === 0) {
@@ -70,6 +96,7 @@ export async function ensureSchema(
       ]) {
         await queryRows(connection, `CREATE REL TABLE ${definition}`);
       }
+      await createFindingTables(connection);
       await queryRows(
         connection,
         "CREATE NODE TABLE WeftSchema (id STRING, version INT64, PRIMARY KEY (id))",
@@ -108,7 +135,8 @@ export async function ensureSchema(
   if (
     (metadata.version === 4 && upgradeV4) ||
     (metadata.version === 5 && upgradeV5) ||
-    (metadata.version === 6 && upgradeV6)
+    (metadata.version === 6 && upgradeV6) ||
+    (metadata.version === 7 && upgradeV7)
   ) {
     await queryRows(connection, "BEGIN TRANSACTION");
     try {
@@ -118,8 +146,11 @@ export async function ensureSchema(
         for (const definition of decisionTables)
           await queryRows(connection, `CREATE REL TABLE ${definition}`);
       }
-      for (const definition of embeddingProperties)
-        await queryRows(connection, `ALTER TABLE Takeaway ADD ${definition}`);
+      if (metadata.version < 7) {
+        for (const definition of embeddingProperties)
+          await queryRows(connection, `ALTER TABLE Takeaway ADD ${definition}`);
+      }
+      await createFindingTables(connection);
       await queryRows(
         connection,
         `MATCH (s:WeftSchema {id: 'weft'}) SET s.version = ${schemaVersion}`,

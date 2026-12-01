@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { walkPiBranch } from "../lib/pi-session.mjs";
 
 const [file, port, leafId] = process.argv.slice(2);
 if (
@@ -37,19 +38,7 @@ async function replay() {
     );
   }
 
-  // A JSONL file can hold alternate timelines. Only walk the chosen leaf's ancestors.
-  const byId = new Map(entries.map((entry) => [entry.id, entry]));
-  const branch = [];
-  const visited = new Set();
-  for (let id = leafId ?? entries.at(-1)?.id ?? null; id !== null; ) {
-    const entry = byId.get(id);
-    if (!entry || visited.has(id))
-      throw new Error(`Invalid branch at entry ${id}.`);
-    visited.add(id);
-    branch.push(entry);
-    id = entry.parentId;
-  }
-  branch.reverse();
+  const branch = walkPiBranch(entries, leafId);
 
   const messages = [];
   for (const entry of branch) {

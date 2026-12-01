@@ -3,6 +3,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { Type } from "typebox";
+import { enqueueLiveTurn } from "../lib/live-inbox.mjs";
 import {
   evidenceWeft,
   memoryForCwd,
@@ -70,6 +71,72 @@ export default function weftMem(pi: ExtensionAPI) {
     },
   });
   if (process.env.WEFT_CAPTURE === "0") return;
+  if (process.env.WEFT_LIVE_CAPTURE === "1") {
+    if (process.env.WEFT_DB_PATH) return;
+
+    let start:
+      | { path: string; sessionId: string; entryCount: number }
+      | undefined;
+    pi.on("agent_start", (_event, ctx) => {
+      const session = ctx.sessionManager;
+      const path = session.getSessionFile();
+      start = path
+        ? {
+            path,
+            sessionId: session.getSessionId(),
+            entryCount: session.getEntries().length,
+          }
+        : undefined;
+    });
+    pi.on("agent_end", (_event, ctx) => {
+      const run = start;
+      start = undefined;
+      if (!run) return;
+
+      const session = ctx.sessionManager;
+      const leafId = session.getLeafId();
+      if (
+        !leafId ||
+        session.getSessionFile() !== run.path ||
+        session.getSessionId() !== run.sessionId
+      )
+        return;
+
+      const branch = session.getBranch(leafId);
+      const tail = branch.findLast(
+        (entry) =>
+          entry.type === "message" &&
+          ["user", "assistant", "toolResult"].includes(entry.message.role),
+      );
+      if (
+        tail?.type !== "message" ||
+        tail.message.role !== "assistant" ||
+        tail.message.stopReason !== "stop" ||
+        tail.message.content.some((block) => block.type === "toolCall") ||
+        !session
+          .getEntries()
+          .slice(run.entryCount)
+          .some(({ id }) => id === tail.id)
+      )
+        return;
+
+      const turn = branch.findLast(
+        (entry) => entry.type === "message" && entry.message.role === "user",
+      );
+      if (!turn) return;
+      void enqueueLiveTurn({
+        path: run.path,
+        sessionId: run.sessionId,
+        leafId,
+        turnId: turn.id,
+        cwd: session.getCwd(),
+      }).catch(() => {
+        if (ctx.hasUI)
+          ctx.ui.notify("Weft could not queue this turn locally.", "warning");
+      });
+    });
+    return;
+  }
   let seen = 0;
 
   pi.on("session_start", (_event, ctx) => {

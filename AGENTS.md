@@ -36,7 +36,7 @@ Install the official vector extension using the `lbug` CLI that matches the proj
 printf 'INSTALL vector;\nLOAD EXTENSION vector;\n' | lbug :memory:
 ```
 
-Semantic search uses exact cosine ranking on schema v7; it does not require the vector extension. Index only approved takeaway IDs using OpenAI's `text-embedding-3-small` (1,536 dimensions). `WEFT_SEMANTIC_SEARCH=1` enables question embedding in the existing `weft_query` tool. Keep `OPENAI_API_KEY` in the environment or Git-ignored `.env`. See the README for setup.
+Semantic search uses exact cosine ranking (introduced in v7, retained in v8); it does not require the vector extension. Index only approved takeaway IDs using OpenAI's `text-embedding-3-small` (1,536 dimensions). `WEFT_SEMANTIC_SEARCH=1` enables question embedding in the existing `weft_query` tool. Keep `OPENAI_API_KEY` in the environment or Git-ignored `.env`. See the README for setup.
 
 ## Keep session data private
 

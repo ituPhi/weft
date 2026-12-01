@@ -39,6 +39,8 @@ New extractions also carry `entities` (the specific things a claim refers to) an
 
 A **consolidation** is one short passage about the session. Its writer receives the classified takeaways plus any supported outgoing links and their earlier takeaways. This lets a later passage explain what changed _without rewriting an earlier session with knowledge from the future_. With no links, the writer still produces a passage.
 
+For the separate **turn-by-turn candidate experiment**, see [Does the turn contain a memory?](memory-decisions.md). It replays reviewed evidence without importing or changing this graph.
+
 ## Run the stages
 
 These are individual scripts, not one automatic job. From the repo root, use Node 24+, `pnpm install --frozen-lockfile`, and `fzf` for the picker. Keep inputs and outputs under the Git-ignored `.local/` directory. **Selecting is not permission to upload:** review the prepared text and obtain approval before the model steps, which send data to OpenAI and require `OPENAI_API_KEY`.

@@ -15,9 +15,9 @@ pnpm run weft init
 pnpm run dev
 ```
 
-`pnpm run dev` builds Weft and starts the server. The server prints its address and binds to `127.0.0.1`. The default port is `3847` (override with `WEFT_PORT`). `weft init` creates a schema-v7 database under `<git-common-dir>/weft/memory.lbdb`, outside tracked files. From another Git repo, run `node /absolute/path/to/weft/scripts/weft.mjs init` there (or `weft init` if the CLI is on PATH). Start its capture server from that repo with `node /absolute/path/to/weft/dist/index.js`, not from the Weft installation. Main, linked worktrees and their subdirectories share memory; separate clones do not. Normal access to an uninitialized repo fails rather than silently opening another repo’s database. Init does not copy or upgrade older experiment files.
+`pnpm run dev` builds Weft and starts the server. The server prints its address and binds to `127.0.0.1`. The default port is `3847` (override with `WEFT_PORT`). `weft init` creates a schema-v8 database under `<git-common-dir>/weft/memory.lbdb`, outside tracked files. From another Git repo, run `node /absolute/path/to/weft/scripts/weft.mjs init` there (or `weft init` if the CLI is on PATH). Start its capture server from that repo with `node /absolute/path/to/weft/dist/index.js`, not from the Weft installation. Main, linked worktrees and their subdirectories share memory; separate clones do not. Normal access to an uninitialized repo fails rather than silently opening another repo’s database. Plain init does not upgrade existing files. For an existing v7 repo database, stop writers, back it up, then run `weft init --upgrade-v7` from that repo.
 
-If your default database is v3 or older, leave it untouched. To use a separate schema-v7 file, run `export WEFT_DB_PATH="$PWD/.local/weft-schema7.lbdb"` from the Weft repo before starting the server or Pi. Use the same absolute path for import and inspection. Since v4, Weft stores `Takeaway.entities` and `Takeaway.openQuestions` as string lists; re-extract in a fresh approved run rather than inventing missing annotations.
+If your default database is v3 or older, leave it untouched. To use a separate fresh scratch file, run `export WEFT_DB_PATH="$PWD/.local/weft-schema8.lbdb"` from the Weft repo before starting the server or Pi. Use the same absolute path for import and inspection. Since v4, Weft stores `Takeaway.entities` and `Takeaway.openQuestions` as string lists; re-extract in a fresh approved run rather than inventing missing annotations.
 
 From another terminal, run this twice:
 
@@ -70,7 +70,7 @@ Ask Pi to use `weft_query` through codemode. It accepts one Cypher `MATCH` query
 
 ## Optional semantic search
 
-Build with `pnpm run build` first. Index explicitly approved takeaway IDs in a schema-v7 database. Indexing sends their text to OpenAI; normal import, capture and Cypher queries do not generate embeddings. With `OPENAI_API_KEY` available, set `WEFT_SEMANTIC_SEARCH=1` when launching Pi to enable `weft_query({query: "Did anonymous users lose their work?"})`. No change to the Pi tool allowlist is needed. This mode sends the search question to OpenAI; Weft does not persist it. Pi session logging is separate.
+Build with `pnpm run build` first. Index explicitly approved takeaway IDs in a current-schema database. Indexing sends their text to OpenAI; normal import, capture and Cypher queries do not generate embeddings. With `OPENAI_API_KEY` available, set `WEFT_SEMANTIC_SEARCH=1` when launching Pi to enable `weft_query({query: "Did anonymous users lose their work?"})`. No change to the Pi tool allowlist is needed. This mode sends the search question to OpenAI; Weft does not persist it. Pi session logging is separate.
 
 To index, put only the approved IDs in a JSON array (for example `["demo/takeaway-1"]`), then run:
 
@@ -78,9 +78,13 @@ To index, put only the approved IDs in a JSON array (for example `["demo/takeawa
 node --env-file-if-exists=.env scripts/index-takeaways.mjs .local/approved-ids.json
 ```
 
-For an existing schema-v6 database, stop writers and reimport a matching run against a backup copy with `--upgrade-v6` before indexing. New databases use v7 directly. No `INSTALL vector` is needed for this exact-search implementation.
+For an existing schema-v6 database, stop writers and reimport a matching run against a backup copy with `--upgrade-v6` before indexing. New databases use v8 directly. No `INSTALL vector` is needed for this exact-search implementation.
 
 Normal scope is the Git common directory resolved from Pi’s working directory. The original checkout path remains on `Session.cwd`. For legacy or synthetic fixtures only, set `WEFT_DB_PATH` and `WEFT_PROJECT` explicitly to query a particular file and stored project. Hits are starting points: pass one to five chosen IDs to `weft_query({evidenceFor: [hit.takeawayId]})` for local, project-scoped cited excerpts. This mode needs neither embeddings nor an API key. Raw `cypher` remains available for exploration.
+
+## Live capture → Luna findings → Sol drafts
+
+See [live findings](docs/live-findings.md) for the opt-in path. It does not require the capture server and does not import historical sessions.
 
 ## Capture a test Pi session
 
