@@ -8,6 +8,7 @@ import {
   validateRelationProbabilities,
 } from "../lib/takeaway-relations.mjs";
 import { requireRepoMemory } from "../lib/repo-memory.mjs";
+import { loadReviewedBatch } from "../lib/session-source.mjs";
 
 const [run, path, option, ...extra] = process.argv.slice(2);
 if (
@@ -43,6 +44,9 @@ const memory = explicitDbPath
   ? { dbPath: explicitDbPath, project: manifest.project }
   : await requireRepoMemory(manifest.project);
 const { edges } = await json(join(run, "relationships.json"));
+const reviewedSessions = await loadReviewedBatch(run, manifest, {
+  legacyImport: true,
+});
 const db = new Database(memory.dbPath);
 const conn = new Connection(db);
 const statements = new Map();
@@ -86,8 +90,7 @@ function takeawayScores(scores, tid) {
   return columns;
 }
 
-async function importSession(s) {
-  const blocks = await json(join(base, s.transcript));
+async function importSession(s, { blocks, entries, cwd, startedAt, digest }) {
   const result = await json(join(run, s.sessionId, "result.json"));
   let passage = result.consolidation?.passage ?? "";
   if (revisions.length) {
@@ -101,39 +104,27 @@ async function importSession(s) {
       throw new Error(`Invalid post-link revision: ${s.sessionId}`);
     passage = revised.consolidation.passage;
   }
-  const [header, ...raw] = (await readFile(s.path, "utf8"))
-    .trimEnd()
-    .split("\n")
-    .map((line) => JSON.parse(line));
-  if (header.id !== s.sessionId || header.cwd !== manifest.project)
-    throw new Error("Session identity mismatch");
-  const byId = new Map(raw.map((e) => [e.id, e]));
-  // Freeze at the last reviewed entry, not the current tip of a possibly resumed file.
-  const leaf = blocks.at(-1)?.id;
+  const leaf = entries.at(-1);
+  if (!leaf) throw new Error(`No reviewed entries: ${s.sessionId}`);
   const grouped = Map.groupBy(blocks, (b) => b.id);
-  const ancestry = new Set();
-  for (let id = leaf; id != null; ) {
-    if (!byId.has(id) || ancestry.has(id))
-      throw new Error("Broken source branch");
-    ancestry.add(id);
-    id = byId.get(id).parentId;
-  }
-  if (!leaf || [...grouped.keys()].some((id) => !ancestry.has(id)))
-    throw new Error("Transcript does not match source branch");
-  // Ancestry was collected leaf-first. Keep only reviewed entries, in branch order.
-  const retainedBranch = [...ancestry]
-    .reverse()
-    .filter((id) => grouped.has(id));
+  const retainedBranch = entries.map(({ id }) => id);
+  // Keep Pi's persisted fingerprint independent of how its format is declared.
   const fingerprint = createHash("sha256")
-    .update(JSON.stringify([blocks, result]))
+    .update(
+      JSON.stringify(
+        s.format === undefined || s.format === "pi-jsonl-v1"
+          ? [blocks, result]
+          : [blocks, result, digest],
+      ),
+    )
     .digest("hex");
   const params = {
     sid: s.sessionId,
     project: memory.project,
-    cwd: header.cwd,
-    leaf,
-    start: header.timestamp,
-    endTime: byId.get(leaf).timestamp,
+    cwd,
+    leaf: leaf.id,
+    start: startedAt,
+    endTime: leaf.timestamp,
     passage,
     fingerprint,
   };
@@ -155,16 +146,17 @@ async function importSession(s) {
     "MERGE (s:Session {id:$sid}) SET s.project=$project,s.cwd=$cwd,s.leafId=$leaf,s.startedAt=$start,s.endedAt=$endTime,s.passage=$passage,s.fingerprint=$fingerprint",
     params,
   );
-  for (const [entryId, parts] of grouped) {
+  for (const { id: entryId, role, timestamp } of entries) {
+    const parts = grouped.get(entryId);
     await query(
       `MATCH (s:Session {id:$sid}) MERGE (e:Entry {id:$id}) SET e.sessionId=$sid,e.entryId=$entryId,e.role=$role,e.project=$project,e.timestamp=$time,e.text=$text,e.blocks=$blocks MERGE (s)-[:HAS_ENTRY]->(e)`,
       {
         sid: s.sessionId,
         id: JSON.stringify([s.sessionId, entryId]),
         entryId,
-        role: parts[0].role,
+        role,
         project: memory.project,
-        time: byId.get(entryId).timestamp,
+        time: timestamp,
         text: parts.flatMap((p) => (p.text ? [p.text] : [])).join("\n"),
         blocks: JSON.stringify(parts),
       },
@@ -217,7 +209,9 @@ try {
   });
   await query("BEGIN TRANSACTION");
   try {
-    for (const s of manifest.sessions) await importSession(s);
+    for (const session of manifest.sessions) {
+      await importSession(session, reviewedSessions.get(session.sessionId));
+    }
     for (const { from, relation, to, probabilities } of edges) {
       if (!Object.hasOwn(takeawayRelationTypes, relation))
         throw new Error(`Unknown relation ${relation}`);

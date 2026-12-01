@@ -1,3 +1,4 @@
+import { readApprovedInput } from "../lib/approved-input.mjs";
 import { logUsage } from "./log-usage.mjs";
 import { readFile } from "node:fs/promises";
 
@@ -7,7 +8,7 @@ if (!file?.endsWith(".transcript.json"))
   throw new Error("Expected a reviewed .transcript.json file.");
 if (!process.env.OPENAI_API_KEY)
   throw new Error("Set OPENAI_API_KEY before running extraction.");
-const input = await readFile(file, "utf8");
+const input = await readApprovedInput(file);
 const instructions = await readFile(
   new URL("../prompts/extract-takeaways.md", import.meta.url),
   "utf8",

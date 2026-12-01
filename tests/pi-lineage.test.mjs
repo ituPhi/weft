@@ -10,11 +10,18 @@ test("prepared branches retain context but distinguish identical ancestry from r
   t.after(() => rm(dir, { recursive: true, force: true }));
   const parent = join(dir, "parent.jsonl"),
     child = join(dir, "child.jsonl");
-  const header = { type: "session", version: 3, id: "parent", cwd: "/example" };
+  const header = {
+    type: "session",
+    version: 3,
+    id: "parent",
+    cwd: "/example",
+    timestamp: "2026-01-01T10:00:00Z",
+  };
   const entry = (id, parentId, text) => ({
     type: "message",
     id,
     parentId,
+    timestamp: header.timestamp,
     message: { role: "user", content: text },
   });
   const root = entry("a", null, "Keep it."),

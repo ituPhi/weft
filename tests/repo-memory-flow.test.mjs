@@ -48,15 +48,31 @@ test("import in a linked worktree, read its citation from main, isolate a separa
     run = join(base, "run");
   await mkdir(join(run, "demo"), { recursive: true });
   const json = (file, data) => writeFile(file, JSON.stringify(data));
-  const msg = {
+  const reviewed = {
     id: "entry",
+    role: "user",
+    text: "Evidence from the feature checkout.",
+  };
+  const msg = {
+    type: "message",
+    id: reviewed.id,
     parentId: null,
     timestamp: "2026-01-01T10:00:00Z",
+    message: { role: reviewed.role, content: reviewed.text },
   };
   const raw = join(base, "session.jsonl");
   await writeFile(
     raw,
-    [{ id: "demo", cwd: feature, timestamp: msg.timestamp }, msg]
+    [
+      {
+        type: "session",
+        version: 3,
+        id: "demo",
+        cwd: feature,
+        timestamp: msg.timestamp,
+      },
+      msg,
+    ]
       .map((r) => JSON.stringify(r))
       .join("\n"),
   );
@@ -64,9 +80,7 @@ test("import in a linked worktree, read its citation from main, isolate a separa
     project: feature,
     sessions: [{ sessionId: "demo", path: raw, transcript: "reviewed.json" }],
   });
-  await json(join(base, "reviewed.json"), [
-    { id: "entry", role: "user", text: "Evidence from the feature checkout." },
-  ]);
+  await json(join(base, "reviewed.json"), [reviewed]);
   await json(join(run, "relationships.json"), { edges: [] });
   await json(join(run, "demo/result.json"), {
     takeaways: [

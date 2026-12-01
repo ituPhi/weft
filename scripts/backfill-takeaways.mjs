@@ -1,23 +1,36 @@
 import { execFile } from "node:child_process";
 import { lstat, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
-import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import {
+  approvedInputDigest,
+  approvedInputDigestEnv,
+} from "../lib/approved-input.mjs";
+import { loadReviewedSession, saveReviewLock } from "../lib/session-source.mjs";
 
 const exec = promisify(execFile);
 const nonempty = (value) => typeof value === "string" && !!value.trim();
 const traverses = (path) => path.split(/[\\/]/).includes("..");
 const readJson = async (path) => JSON.parse(await readFile(path, "utf8"));
-const saveJson = (path, value) =>
-  writeFile(path, `${JSON.stringify(value, null, 2)}\n`, {
+const jsonBytes = (value) => Buffer.from(`${JSON.stringify(value, null, 2)}\n`);
+const saveBytes = (path, bytes) =>
+  writeFile(path, bytes, {
     flag: "wx",
     mode: 0o600,
   });
 
-async function stage(script, ...args) {
+const saveJson = (path, value) => saveBytes(path, jsonBytes(value));
+
+async function stage(script, snapshotDigest, ...args) {
   try {
     const path = fileURLToPath(new URL(script, import.meta.url));
-    const { stdout } = await exec(process.execPath, [path, ...args]);
+    const { stdout } = await exec(process.execPath, [path, ...args], {
+      env:
+        snapshotDigest === undefined
+          ? process.env
+          : { ...process.env, [approvedInputDigestEnv]: snapshotDigest },
+    });
     return stdout;
   } catch (error) {
     throw new Error(
@@ -74,7 +87,8 @@ async function main() {
   // Check the entire set before sending any transcript to a provider.
   const seen = new Set();
   const inputs = [];
-  for (const { sessionId, path, transcript } of sessions) {
+  for (const session of sessions) {
+    const { sessionId, transcript } = session;
     if (
       typeof sessionId !== "string" ||
       !/^[\w-]+$/.test(sessionId) ||
@@ -85,48 +99,49 @@ async function main() {
     )
       throw new Error("Invalid or ambiguous session ID.");
     seen.add(sessionId);
-    if (!nonempty(path) || !isAbsolute(path) || traverses(path))
-      throw new Error(`Expected an absolute source path for ${sessionId}.`);
-    if (
-      !nonempty(transcript) ||
-      !transcript.endsWith(".transcript.json") ||
-      isAbsolute(transcript) ||
-      transcript.includes("\\") ||
-      traverses(transcript)
-    )
+    if (!nonempty(transcript) || !transcript.endsWith(".transcript.json"))
       throw new Error(`Invalid reviewed transcript path for ${sessionId}.`);
-    const transcriptFile = join(base, transcript);
-    if (
-      (await realpath(transcriptFile)) !== transcriptFile ||
-      !(await lstat(transcriptFile)).isFile()
-    )
-      throw new Error(
-        `Expected a regular reviewed transcript for ${sessionId}.`,
-      );
-    const turns = await readJson(transcriptFile);
-    if (!Array.isArray(turns) || !turns.every((turn) => nonempty(turn?.id)))
-      throw new Error(`Invalid reviewed transcript for ${sessionId}.`);
+    const { blocks, digest } = await loadReviewedSession(
+      base,
+      project,
+      session,
+    );
+    const directory = join(run, sessionId);
+    const snapshot = jsonBytes(blocks);
     inputs.push({
-      directory: join(run, sessionId),
-      transcriptFile,
-      ids: new Set(turns.map((turn) => turn.id)),
+      directory,
+      transcriptFile: join(directory, "approved.transcript.json"),
+      snapshot,
+      snapshotDigest: approvedInputDigest(snapshot),
+      digest,
+      ids: new Set(blocks.map((turn) => turn.id)),
     });
   }
 
   // Non-recursive mkdir reserves a new run; never resume or overwrite an old one.
   await mkdir(run, { mode: 0o700 });
-  for (const { directory, transcriptFile, ids } of inputs) {
+  await saveReviewLock(
+    run,
+    sessions,
+    inputs.map((input) => input.digest),
+  );
+  for (const { directory, transcriptFile, snapshot } of inputs) {
     await mkdir(directory, { mode: 0o700 });
+    await saveBytes(transcriptFile, snapshot);
+  }
+  // Each model stage checks the exact bytes it reads against the in-memory seal.
+  for (const { directory, transcriptFile, snapshotDigest, ids } of inputs) {
     const extracted = JSON.parse(
-      await stage("./extract-takeaways.mjs", transcriptFile),
+      await stage("./extract-takeaways.mjs", snapshotDigest, transcriptFile),
     );
     const takeaways = reviewedTakeaways(extracted, ids);
     await saveJson(join(directory, "takeaways.json"), { takeaways });
   }
-  for (const { directory, transcriptFile } of inputs) {
+  for (const { directory, transcriptFile, snapshotDigest } of inputs) {
     const classified = JSON.parse(
       await stage(
         "./classify-takeaways.mjs",
+        snapshotDigest,
         join(directory, "takeaways.json"),
         transcriptFile,
       ),
@@ -134,7 +149,7 @@ async function main() {
     await saveJson(join(directory, "classified.json"), classified);
     await saveJson(join(directory, "result.json"), classified);
   }
-  await stage("./test-session-relationships.mjs", run);
+  await stage("./test-session-relationships.mjs", undefined, run);
   console.log(
     `Backfill complete: ${run}. Review the artifacts before importing separately.`,
   );

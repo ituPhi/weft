@@ -1,4 +1,4 @@
-# How a Pi session becomes a Weft memory
+# How a reviewed session becomes a Weft memory
 
 **You choose the conversations. Weft judges every eligible cross-session takeaway pair. It saves a takeaway relationship only when the judge finds support in the cited messages.** A fresh Pi session can follow a takeaway’s citations even if it has no relationship to another takeaway.
 
@@ -43,11 +43,66 @@ For the separate **turn-by-turn candidate experiment**, see [Does the turn conta
 
 ### Forked conversations in prepared transcripts
 
-Each block keeps its entry ID and an `origin`: `inherited` for an identical entry in the verified shared prefix, `new` for material outside the declared parent history (or a session with no declared parent), and `unknown` when that history cannot be verified. The check uses the direct parent in the same session directory and checkout, not text similarity, role filenames, or worktree names. Older prepared files remain unchanged; prepare a fresh review copy to see the labels. No parent-only messages are added. These labels do not merge graph nodes or prove a claim is independently verified.
+For Pi, each block keeps its entry ID and an `origin`: `inherited` for an identical entry in the verified shared prefix, `new` for material outside the declared parent history (or a session with no declared parent), and `unknown` when that history cannot be verified. The check uses the direct parent in the same session directory and checkout, not text similarity, role filenames, or worktree names. Older prepared files remain unchanged; prepare a fresh review copy to see the labels. No parent-only messages are added. These labels do not merge graph nodes or prove a claim is independently verified.
+
+## Import a local OpenCode export
+
+OpenCode support is offline only. Weft calls the installed `opencode` CLI; it does not read the OpenCode database directly or capture sessions as they happen.
+
+### Export multiple sessions at once
+
+From the Weft checkout, preview the most recent 25 listed sessions from the exact checkout you want to import, then export them into batches of 10:
+
+```sh
+project=/absolute/path/to/project-checkout
+out="$PWD/.local/opencode-review"
+node scripts/export-opencode-batches.mjs "$project" "$out" --limit 25 --batch-size 10 --dry-run
+node scripts/export-opencode-batches.mjs "$project" "$out" --limit 25 --batch-size 10
+```
+
+`--dry-run` lists IDs without exporting or creating files. Omit `--limit` to select all root sessions reported by `opencode session list` for that exact checkout. Child sessions are not listed; use an explicit export below if needed. The default batch size is 10. The output directory must be new: the script will not overwrite existing reviews.
+
+Each `batch-001/`, `batch-002/`, etc. contains private raw exports, prepared `*.transcript.json` review copies and one `manifest.json`. Empty sessions are skipped. If an export fails, the script stops without publishing that batch; completed batches remain usable. No model is called and nothing is imported. Review each transcript, remove unwanted sessions from its manifest, then follow [Sol-first backfill](#sol-first-backfill-no-live-capture) with `batch="$out/batch-001"` (repeat per approved batch). Relationships are judged **within** a batch, not across separate manifests; if all selected sessions should be compared, choose a batch size large enough to hold them.
+
+### Export one known session manually
+
+From the Weft checkout, set `umask 077` before creating the private batch directory or redirecting output. Substitute the native session ID for `ses_example`:
+
+```sh
+umask 077
+batch="$PWD/.local/opencode-batch"
+mkdir -p "$batch"
+opencode export ses_example > "$batch/session.export.json"
+node scripts/prepare-transcript.mjs --format opencode-export-v1 "$batch/session.export.json" > "$batch/session.transcript.json"
+```
+
+Use the normal export, not `--sanitize`: sanitized exports are not usable as Weft source files. Treat the raw export as sensitive. Preparation runs locally and produces a review copy, not a guarantee that secrets are gone. Inspect the entire prepared file, delete blocks you don’t want to share, and keep only verbatim excerpts of retained `text`. To hide material inside an excerpt, replace each omitted span with `[redacted]`; do not paraphrase. Keep the remaining entry IDs and their order unchanged. Keep exports, reviewed transcripts, manifests, and run outputs private under Git-ignored `.local/`; `umask` restricts newly created files and does not fix permissions on existing ones. Only approve model processing once the reviewed text is safe to send to OpenAI.
+
+Create `manifest.json` in the batch directory:
+
+```json
+{
+  "project": "/absolute/path/to/project-checkout",
+  "sessions": [
+    {
+      "format": "opencode-export-v1",
+      "sessionId": "opencode-ses_example",
+      "path": "/absolute/path/to/weft/.local/opencode-batch/session.export.json",
+      "transcript": "session.transcript.json"
+    }
+  ]
+}
+```
+
+Set `sessionId` to `opencode-` followed by the native `ses_…` ID. `path` is the absolute path to the raw export; `transcript` is the manifest-relative path to the reviewed `.transcript.json` file. Optional `through` is the ID of the last retained entry to include, not a session or message ID; omit it to use the last reviewed entry.
+
+Preparation honors the export’s revert marker: it excludes the reverted message (or part, for a part-level revert) and everything after it. OpenCode fork origins are `unknown`; Weft does not verify a shared prefix for these exports.
+
+A manifest can mix reviewed Pi sessions and OpenCode exports as long as every source is from the **same exact checkout** as `project`, not just the same repository or a linked worktree. Keep the usual Pi manifest entries and add the OpenCode entries explicitly. After review, use the same backfill or manual stages and the same local graph importer as for Pi. To add another source, see the [reviewed session source protocol](session-source-protocol.md).
 
 ## Sol-first backfill (no live capture)
 
-Select finished sessions from the same project and review each prepared transcript before approving either provider. Complete steps 1 and 2 under [Run the stages](#run-the-stages) first. Use the wrapper below instead of manually running steps 3–5. Set `batch` to the directory containing the reviewed manifest and `db` to the explicit experiment database. After building Weft, use a new run directory:
+Select finished sessions from the same exact checkout and review each prepared transcript before approving model processing. For Pi, complete steps 1 and 2 under [Run the stages](#run-the-stages); for OpenCode, follow [Import a local OpenCode export](#import-a-local-opencode-export). The wrapper validates every session before any model call, saves a private `approved.transcript.json` per session, and pins the approved evidence in `review-lock.json`. Keep the run and batch together: import verifies the lock, rejecting changed reviews or retained source evidence. Appending later Pi entries beyond the reviewed leaf does not change the pin. The graph stores reviewed evidence entries, not full source transcripts. Use the wrapper below instead of manually running steps 3–5. Set `batch` to the directory containing the reviewed manifest and `db` to the explicit experiment database. After building Weft, use a new run directory:
 
 ```sh
 run="$batch/sol-first-01"
@@ -126,6 +181,6 @@ flowchart TD
 
 For a broad handoff, start with the passage if present; otherwise inspect the session’s takeaways. For a specific question, Pi can search takeaways directly. In either case, follow `CITES` and **read the entry text before citing it**. Two takeaways pointing to the same entry are one source, not two witnesses. An assistant saying “the worktree was clean” supports _the handoff reported a clean worktree_, not _the worktree is clean today_.
 
-In v5, follow an outgoing `PREVIOUS` edge for the entry before a citation and an incoming one for the entry after it. These are neighbors on the reviewed Pi branch, not necessarily consecutive raw records. Treat neighbors as context, not as entries the takeaway originally cited.
+In v5, follow an outgoing `PREVIOUS` edge for the entry before a citation and an incoming one for the entry after it. These are neighbors on the reviewed timeline, not necessarily consecutive raw records. Treat neighbors as context, not as entries the takeaway originally cited.
 
 **What we observed:** in one fresh session with no Git access, Pi read the bundled [memory skill](../extensions/skills/weft-memory/SKILL.md), wrote its own read-only Cypher, found the worktree and last reported commit, and opened the cited entry before answering. That demonstrates the path works in one real case, not that recall is reliable across projects. See [Query memory from Pi](../README.md#query-memory-from-pi) to try it.

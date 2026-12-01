@@ -1,5 +1,9 @@
 // Cases: [earlier session prefix, takeaway number, later prefix, number, expected label].
 import { readFile, writeFile } from "node:fs/promises";
+import {
+  hasApprovalArtifacts,
+  loadReviewedBatch,
+} from "../lib/session-source.mjs";
 import { eligiblePairs } from "./eligible-pairs.mjs";
 import { basename, dirname, join } from "node:path";
 import {
@@ -15,9 +19,18 @@ if (!run || !process.env.OPENAI_API_KEY)
   );
 const json = async (path) => JSON.parse(await readFile(path, "utf8"));
 const manifest = await json(join(dirname(run), "manifest.json"));
+
+// Transcript-only, hand-labeled regression cases predate source manifests.
+const transcriptOnly =
+  casesFile && manifest.sessions.every((s) => !s.path && !s.format);
+if (transcriptOnly && (await hasApprovalArtifacts(run)))
+  throw new Error("Transcript-only replay cannot use an approved run.");
+const reviewed = transcriptOnly
+  ? undefined
+  : await loadReviewedBatch(run, manifest);
 const input = casesFile
   ? await json(casesFile)
-  : await eligiblePairs(run, manifest);
+  : await eligiblePairs(run, manifest, reviewed);
 function splitRef(ref) {
   const match = /^([\w-]+)\/takeaway-([1-9]\d*)$/.exec(ref);
   if (!match) throw Error(`Invalid candidate reference: ${ref}`);
@@ -77,7 +90,9 @@ async function endpoint(prefix, position) {
     claim.evidence.some((id) => !nonempty(id))
   )
     throw new Error(`Invalid evidence references: ${ref}`);
-  const turns = await json(join(dirname(run), transcript));
+  const turns = reviewed
+    ? reviewed.get(sessionId).blocks
+    : await json(join(dirname(run), transcript));
   if (!Array.isArray(turns)) throw new Error(`Invalid transcript: ${ref}`);
   const citedIds = new Set(claim.evidence);
   const evidence = turns.filter((turn) => citedIds.has(turn?.id));

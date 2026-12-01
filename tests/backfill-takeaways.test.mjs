@@ -27,14 +27,24 @@ async function fixture(t) {
   for (const [i, sessionId] of ["first", "second"].entries()) {
     const path = join(base, `${sessionId}.jsonl`);
     const transcript = `${sessionId}.transcript.json`;
+    const timestamp = new Date(i * 1000).toISOString();
     manifest.sessions.push({ sessionId, path, transcript });
     await writeFile(
       path,
       [
-        JSON.stringify({ id: sessionId, cwd: base }),
         JSON.stringify({
+          type: "session",
+          version: 3,
+          id: sessionId,
+          cwd: base,
+          timestamp,
+        }),
+        JSON.stringify({
+          type: "message",
           id: "turn",
-          timestamp: new Date(i * 1000).toISOString(),
+          parentId: null,
+          timestamp,
+          message: { role: "user", content: sessionId },
         }),
       ].join("\n"),
     );
@@ -49,7 +59,7 @@ async function fixture(t) {
     preload,
     `
     import assert from 'node:assert/strict';
-    import { appendFileSync } from 'node:fs';
+    import { appendFileSync, writeFileSync } from 'node:fs';
     globalThis.fetch = async (url, options) => {
       const { model, input, questions } = JSON.parse(options.body);
       const stage = !questions ? 'extract' : questions[0].name === 'relation' ? 'relate' : 'classify';
@@ -59,6 +69,11 @@ async function fixture(t) {
         assert.equal(url, 'https://api.openai.com/v1/responses');
         assert.equal(model, 'gpt-6.1-sol');
         assert.ok(['first', 'second'].includes(JSON.parse(input)[0].text));
+        if (process.env.TAMPER_SNAPSHOT && JSON.parse(input)[0].text === 'first') {
+          writeFileSync(process.env.TAMPER_SNAPSHOT, JSON.stringify([
+            { id: 'turn', role: 'user', text: 'edited after approval' },
+          ]));
+        }
         const claim = ${JSON.stringify(claim)};
         if (process.env.INVALID_EVIDENCE === 'yes') claim.evidence = ['not-reviewed'];
         const text = JSON.stringify({ takeaways: [claim], summary: 'discard me' });
@@ -152,6 +167,27 @@ test("backfill rejects unapproved input and unsafe paths before model calls", as
   await saveManifest();
   assert.match(invoke().stderr, /regular reviewed transcript/);
   assert.equal(await calls(), "");
+});
+
+test("backfill rejects snapshots changed after approval before sending them", async (t) => {
+  for (const [session, stage, expectedCalls] of [
+    ["second", "extract", "extract\n"],
+    ["first", "classify", "extract\nextract\n"],
+  ]) {
+    const { run, invoke, calls } = await fixture(t);
+    const snapshot = join(run, session, "approved.transcript.json");
+    const result = invoke(undefined, { TAMPER_SNAPSHOT: snapshot });
+    assert.equal(result.status, 1);
+    assert.match(
+      result.stderr,
+      new RegExp(
+        `${stage}-takeaways\\.mjs failed:.*snapshot digest mismatch`,
+        "s",
+      ),
+    );
+    assert.match(await readFile(snapshot, "utf8"), /edited after approval/);
+    assert.equal(await calls(), expectedCalls);
+  }
 });
 
 test("backfill stops at invalid Sol evidence or a failed classifier", async (t) => {

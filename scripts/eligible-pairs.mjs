@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
+import { loadReviewedBatch } from "../lib/session-source.mjs";
 
 // [earlier session, takeaway number, later session, takeaway number].
 export function pairWindows(claims) {
@@ -19,25 +20,15 @@ export function pairWindows(claims) {
   return pairs;
 }
 
-export async function eligiblePairs(run, manifest) {
+export async function eligiblePairs(run, manifest, reviewed) {
+  const sessions = reviewed ?? (await loadReviewedBatch(run, manifest));
   const claims = [];
-  for (const { sessionId, path, transcript } of manifest.sessions) {
-    const readJson = async (file) => JSON.parse(await readFile(file, "utf8"));
-    const blocks = await readJson(join(dirname(run), transcript));
-    const [header, ...entries] = (await readFile(path, "utf8"))
-      .trimEnd()
-      .split("\n")
-      .map((line) => JSON.parse(line));
-    if (header.id !== sessionId || header.cwd !== manifest.project)
-      throw Error("Invalid reviewed session identity");
-    const reviewed = new Set(blocks.map((b) => b.id));
+  for (const [sessionId, { entries }] of sessions) {
     const times = new Map(
-      entries
-        .filter((e) => reviewed.has(e.id))
-        .map((e) => [e.id, Date.parse(e.timestamp)]),
+      entries.map(({ id, timestamp }) => [id, Date.parse(timestamp)]),
     );
-    const { takeaways } = await readJson(
-      join(run, sessionId, "classified.json"),
+    const { takeaways } = JSON.parse(
+      await readFile(join(run, sessionId, "classified.json"), "utf8"),
     );
     for (const [index, claim] of takeaways.entries()) {
       const cited = claim.evidence.map((id) => times.get(id));

@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Database, Connection } from "@ladybugdb/core";
+import { loadReviewedSession, saveReviewLock } from "../lib/session-source.mjs";
 
 test("a repeated takeaway keeps both sources, the later-to-earlier edge and its distribution after reimport", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "weft-repeats-"));
@@ -23,8 +24,14 @@ test("a repeated takeaway keeps both sources, the later-to-earlier edge and its 
     await writeFile(
       path,
       [
-        { id, cwd: dir, timestamp },
-        { id: "entry", parentId: null, timestamp },
+        { type: "session", version: 3, id, cwd: dir, timestamp },
+        {
+          type: "message",
+          id: "entry",
+          parentId: null,
+          timestamp,
+          message: { role: "user", content: text },
+        },
       ]
         .map((x) => JSON.stringify(x))
         .join("\n"),
@@ -44,7 +51,8 @@ test("a repeated takeaway keeps both sources, the later-to-earlier edge and its 
     });
     sessions.push({ sessionId: id, path, transcript });
   }
-  await json(join(dir, "manifest.json"), { project: dir, sessions });
+  const manifestPath = join(dir, "manifest.json");
+  await json(manifestPath, { project: dir, sessions });
   const probabilities = {
     repeats: 0.7,
     adds_detail: 0.12,
@@ -74,7 +82,31 @@ test("a repeated takeaway keeps both sources, the later-to-earlier edge and its 
     );
   await json(rel, { edges: [{ ...edge, probabilities }] });
   load();
+
+  // These pre-origin transcripts must replay under either Pi format spelling.
+  const reviewed = await Promise.all(
+    sessions.map((session) => loadReviewedSession(dir, dir, session)),
+  );
+  await saveReviewLock(
+    run,
+    sessions,
+    reviewed.map(({ digest }) => digest),
+  );
+  await json(manifestPath, {
+    project: dir,
+    sessions: sessions.map((session) => ({
+      ...session,
+      format: "pi-jsonl-v1",
+    })),
+  });
   load();
+
+  const transcript = join(dir, sessions[0].transcript);
+  await json(transcript, [{ id: "entry", role: "user", text: "Each repo" }]);
+  assert.throws(load, /Approved review changed since backfill/);
+  await json(transcript, reviewed[0].blocks);
+
+  await json(manifestPath, { project: dir, sessions });
   await json(rel, { edges: [edge] });
   load();
   const db = new Database(dbPath, 0, true, true),

@@ -140,6 +140,26 @@ test("relationship judge preserves supported and rejected decisions and prefligh
     },
   ]);
 
+  // The manifest no longer names the approved session or carries source metadata.
+  await mkdir(join(run, "removed-session"));
+  for (const artifact of [
+    "review-lock.json",
+    "removed-session/approved.transcript.json",
+  ]) {
+    const path = join(run, artifact);
+    await save(path, {});
+    const failure = judge(
+      `globalThis.fetch = () => { throw Error('Unexpected fetch'); };`,
+    );
+    assert.equal(failure.status, 1);
+    assert.match(
+      failure.stderr,
+      /Transcript-only replay cannot use an approved run/,
+    );
+    assert.doesNotMatch(failure.stderr, /Unexpected fetch/);
+    await rm(path);
+  }
+
   const validAnswer = {
     name: "relation",
     type: "choice",

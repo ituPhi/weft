@@ -1,6 +1,6 @@
 # Weft
 
-Weft gives [Pi](https://pi.dev/) a local memory of the sessions you choose. It turns reviewed conversations into takeaways that link to the original messages. A fresh Pi session can find a takeaway and check what was actually said, tested, or decided.
+Weft is local project memory for coding agents. It turns reviewed Pi sessions and local OpenCode exports into takeaways linked to their source messages. Inspect the shared graph in a browser or query it from [Pi](https://pi.dev/).
 
 ## First retrieval benchmark
 
@@ -22,9 +22,11 @@ pnpm run build
 pnpm run weft init
 ```
 
-This creates an empty database for the current Git repo. To populate it, follow the [memory pipeline guide](docs/memory-pipeline.md): select and review Pi sessions, let Sol write cited takeaways and Luna classify and compare them, then import the graph. Takeaways are useful even if no pair qualifies for a link. After import, [browse the evidence in your browser](#inspect-memory-in-a-browser) or [query it from Pi](#query-memory-from-pi). You don’t need the capture server for either.
+This creates an empty database for the current Git repo. To populate it, follow the [memory pipeline guide](docs/memory-pipeline.md): select and review Pi sessions or [local OpenCode exports](docs/memory-pipeline.md#import-a-local-opencode-export), let Sol write cited takeaways and Luna classify and compare them, then import the graph. Takeaways are useful even if no pair qualifies for a link. After import, [browse the evidence in your browser](#inspect-memory-in-a-browser) or [query it from Pi](#query-memory-from-pi). You don’t need the capture server for either.
 
-The database stays local. The pipeline’s model steps send reviewed text to OpenAI only after approval; inspecting the graph and following citations do not. Keep transcripts and run outputs in Git-ignored `.local/` directories.
+The database stays local. The pipeline’s model steps send reviewed text to OpenAI only after approval; inspecting the graph and following citations do not. Keep exports, transcripts, and run outputs private under Git-ignored `.local/` directories; set `umask 077` before creating them.
+
+OpenCode support is offline only: [export multiple sessions in batches](docs/memory-pipeline.md#export-multiple-sessions-at-once) with `node scripts/export-opencode-batches.mjs PROJECT NEW_OUTPUT`, review and redact the prepared transcripts, then use the same backfill and import as for Pi. A batch can mix both sources from the same exact checkout. There’s no OpenCode runtime plugin or live capture. See the [OpenCode export steps](docs/memory-pipeline.md#import-a-local-opencode-export) for the preparation command and manifest.
 
 ### Use Weft in another Git repo
 
