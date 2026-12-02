@@ -1,6 +1,11 @@
 {
   "name": "weft",
-  "version": "0.0.0",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ituPhi/weft.git"
+  },
   "private": true,
   "type": "module",
   "description": "Weft — a standalone local memory experiment for existing agent harnesses.",

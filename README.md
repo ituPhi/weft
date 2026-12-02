@@ -32,6 +32,8 @@ This is an illustrative example with synthetic messages, not a live model respon
 
 Set `WEFT_SEMANTIC_SEARCH=0` before launching Pi or OpenCode to disable query embeddings. This does not stop the harness from sending tool results to its model. Use the local browser inspector to read excerpts without putting them in an agent conversation.
 
+Use the [setup guide](docs/agent-setup.md) for real projects. Please don't post private sessions in public issues; see [security reporting](SECURITY.md). Weft is licensed under [Apache-2.0](LICENSE). See the [changelog](CHANGELOG.md) for what changed and the [release guide](docs/releases.md) for how to install a tagged source release. Weft is not published to npm.
+
 ## Retrieval benchmark #03: a decision missing from source alone
 
 We asked two fresh OpenCode sessions why a team abandoned shard retries and what they did instead. Both had the same source snapshot and neither could browse raw transcripts. **OpenCode with Weft recovered both parts of the decision; source-only OpenCode found no record and declined to guess.** Weft fetched four original messages, but neither answer cited an original entry ID.

@@ -17,4 +17,8 @@ Write in plain language so someone new to Weft can understand the change:
 
 Retrieval benchmarks are on demand, not a PR gate. When one is requested, use the [benchmark protocol](docs/retrieval-benchmark-protocol.md) and the requested baseline (no Weft or a previous Weft version). Report what you measured and its limits. Otherwise describe the checks appropriate to the change.
 
+If your PR changes what users can do, what gets sent or stored, or what they must do to upgrade, add a short entry under `Unreleased` in the [changelog](CHANGELOG.md). Describe the effect, not the commit; internal refactors with no user-facing impact do not need an entry.
+
+For security-sensitive reports, use the [private reporting instructions](SECURITY.md), not a public issue. Maintainers preparing a version should follow the [source-release checklist](docs/releases.md).
+
 See the [README](README.md#get-started) for setup and [AGENTS.md](AGENTS.md) for command shortcuts.
