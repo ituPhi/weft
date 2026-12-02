@@ -78,7 +78,7 @@ The `demo` session should have one row: the first write wins for each `(sessionI
 
 Run `pnpm run weft inspect` and open the printed `http://127.0.0.1:…` URL. From another Git repo, run `node /absolute/path/to/weft/scripts/weft.mjs inspect` there. Set `WEFT_DB_PATH` to inspect a scratch database instead.
 
-Select an imported session, open a takeaway, and read the messages it cites. The capture smoke test saves messages but does not create takeaways. If you see no sessions or takeaways, check that you’ve imported a run into the database you’re browsing. Incoming and outgoing relationship links let you follow neighboring takeaways. The inspector is read-only, uses no external services, and closes the database after each request. If LadybugDB reports a lock, stop capture or import and reload. Stop the inspector with Ctrl+C.
+Click **Graph view** in the header for a database-wide map of sessions, takeaways, entries, and findings. Arrows show stored relationships, not inferred similarity. For a closer look, open a takeaway’s neighborhood. Follow a neighboring takeaway to recenter that map, select a cited message to read its evidence, or switch to **Details** for the text view. The capture smoke test saves messages but does not create takeaways. If you see no sessions or takeaways, check that you’ve imported a run into the database you’re browsing. Incoming and outgoing relationship links let you follow neighboring takeaways. The inspector is read-only, uses no external services, and closes the database after each request. If LadybugDB reports a lock, stop capture or import and reload. Stop the inspector with Ctrl+C.
 
 ## Development checks
 
