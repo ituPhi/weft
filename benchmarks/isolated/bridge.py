@@ -1,4 +1,4 @@
-"""Pass TLS through to two fixed Codex endpoints; never accept a target from Pi."""
+"""Pass TLS through to fixed provider endpoints; never accept a client target."""
 
 import ipaddress
 import select
@@ -13,6 +13,8 @@ from pathlib import Path
 from typing import Optional
 
 ENDPOINTS = {"chatgpt.com": "127.0.0.2", "auth.openai.com": "127.0.0.3"}
+API_ENDPOINTS = {"api.openai.com": "127.0.0.2"}
+SEMANTIC_PI_ENDPOINTS = {**ENDPOINTS, "api.openai.com": "127.0.0.4"}
 RELAY = Path("/relay")
 
 
@@ -124,10 +126,11 @@ def listeners(
     directory: Path,
     *,
     inside: bool = False,
+    endpoints: dict[str, str] = ENDPOINTS,
     verified: Optional[Callable[[], bool]] = None,
 ) -> Iterator[None]:
     with ExitStack() as stack:
-        for hostname, address in ENDPOINTS.items():
+        for hostname, address in endpoints.items():
             path = directory / hostname
             family = socket.AF_INET if inside else socket.AF_UNIX
             listener = stack.enter_context(socket.socket(family, socket.SOCK_STREAM))
@@ -156,5 +159,11 @@ def listeners(
 
 
 if __name__ == "__main__":
-    with listeners(RELAY, inside=True):
-        sys.exit(subprocess.call(sys.argv[1:]))
+    argv = sys.argv[1:]
+    profiles = {
+        "--openai-api": API_ENDPOINTS,
+        "--codex-with-embeddings": SEMANTIC_PI_ENDPOINTS,
+    }
+    endpoints = profiles.get(argv[0]) if argv else None
+    with listeners(RELAY, inside=True, endpoints=endpoints or ENDPOINTS):
+        sys.exit(subprocess.call(argv[1:] if endpoints else argv))

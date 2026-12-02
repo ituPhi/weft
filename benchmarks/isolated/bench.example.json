@@ -1,0 +1,30 @@
+{
+  "fixtures": {
+    "reviewed-demo": {
+      "project_snapshot": "/private/weft-bench/demo/source",
+      "project": "/workspace/demo",
+      "project_key": "/original/demo/.git",
+      "database": "/private/weft-bench/demo/memory.lbdb"
+    }
+  },
+  "setups": {
+    "current": {
+      "weft_root": "/absolute/path/to/weft"
+    },
+    "candidate": {
+      "weft_root": "/absolute/path/to/weft-candidate",
+      "semantic_search": false,
+      "project_key": "/original/demo/.git",
+      "database": "/private/weft-bench/demo/candidate.lbdb"
+    }
+  },
+  "runtimes": {
+    "node_runtime": "/absolute/path/to/pinned-node-runtime",
+    "pi_release": "/absolute/path/to/pi/install/releases/PINNED_VERSION",
+    "opencode_binary": "/absolute/path/to/pinned-opencode-binary"
+  },
+  "auth": {
+    "pi": "/private/weft-bench/auth/pi-auth.json",
+    "opencode": "/private/weft-bench/auth/opencode-key.txt"
+  }
+}

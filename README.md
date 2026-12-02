@@ -11,13 +11,13 @@ Weft is local project memory for coding agents. Its import pipeline and graph ar
 
 Set `WEFT_SEMANTIC_SEARCH=0` before launching Pi or OpenCode to disable query embeddings. This does not stop the harness from sending tool results to its model. Use the local browser inspector to read excerpts without putting them in an agent conversation.
 
-## First retrieval benchmark
+## Retrieval benchmark #03: a decision missing from source alone
 
-Both fresh Pi sessions answered the same question correctly. With Weft, Pi cited **four original messages** (vs. zero without Weft), recovered more detail about what was tested, and answered in **35.5 s vs. 44.2 s**. The reported cost of the answer was **$0.047 vs. $0.094**.
+We asked two fresh OpenCode sessions why a team abandoned shard retries and what they did instead. Both had the same source snapshot and neither could browse raw transcripts. **OpenCode with Weft recovered both parts of the decision; source-only OpenCode found no record and declined to guess.** Weft fetched four original messages, but neither answer cited an original entry ID.
 
-[![Both agents answered correctly. Weft cited four original messages versus zero, used 55% fewer uncached input tokens, and cost half as much for the answer.](docs/assets/retrieval-benchmark-01.svg)](docs/retrieval-benchmarks.md)
+[![On one project decision, OpenCode with Weft recovered both facts while source-only OpenCode acknowledged the missing record. Both answered in about ten seconds.](docs/assets/retrieval-benchmark-03.svg)](docs/retrieval-benchmarks.md#3-could-opencode-recover-why-a-team-rejected-a-proposed-fix-2026-12-02)
 
-This was one question with one run per setup, not an average. Both could search the same transcripts. Weft used neither semantic search nor links between takeaways, and the comparison excludes the cost of building memory. [Read the setup, results, and limitations.](docs/retrieval-benchmarks.md) To run your own on-demand comparison, use the [isolated Pi benchmark harness](benchmarks/isolated/README.md).
+Answer time was about **10 seconds** in both runs (10.03 s with Weft vs. 9.85 s with source alone), excluding launcher setup. Weft used more input tokens and had a higher reported turn cost ($0.0196 vs. $0.0085, excluding memory construction and query embedding). This was one question with one run per setup, not an average or a comparison against searching the same transcripts. See the [benchmark history and full reports](docs/retrieval-benchmarks.md), including earlier Pi comparisons with transcript access, or [run your own comparison](benchmarks/isolated/BENCH.md).
 
 ## Get started
 

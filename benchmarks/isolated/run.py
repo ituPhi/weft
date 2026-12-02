@@ -14,7 +14,7 @@ import tempfile
 from pathlib import Path
 from typing import Mapping, cast
 
-from .bridge import ENDPOINTS, listeners
+from .bridge import ENDPOINTS, SEMANTIC_PI_ENDPOINTS, listeners
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -211,12 +211,8 @@ def load(args: LauncherArgs) -> tuple[dict[str, Path], dict[str, Path], Path]:
     return inputs, targets, output
 
 
-def sandbox(
-    args: LauncherArgs,
-    inputs: Mapping[str, Path],
-    targets: Mapping[str, Path],
-    output: Path,
-) -> tuple[list[str], list[str], list[str]]:
+def sandbox_base() -> list[str]:
+    """Common closed network namespace and read-only system mounts."""
     bwrap = shutil.which("bwrap", path="/usr/bin:/bin")
     if not bwrap or not CA.is_file():
         raise ValueError("requires system Bubblewrap and the system CA bundle")
@@ -250,6 +246,20 @@ def sandbox(
         elif item.exists():
             ro(item, item)
     ro(CA, CA)
+    return cmd
+
+
+def sandbox(
+    args: LauncherArgs,
+    inputs: Mapping[str, Path],
+    targets: Mapping[str, Path],
+    output: Path,
+) -> tuple[list[str], list[str], list[str]]:
+    cmd = sandbox_base()
+
+    def ro(source: Path, dest: Path | str) -> None:
+        cmd.extend(("--ro-bind", str(source), str(dest)))
+
     ro(inputs["pi_release"], "/opt/pi")
     ro(inputs["node_runtime"], "/opt/node")
     ro(inputs["project_snapshot"], targets["project"])
@@ -261,6 +271,26 @@ def sandbox(
     ro(HERE / "registry.ts", "/opt/registry.ts")
     cmd.extend(("--bind", str(output), "/output", "--chdir", str(targets["project"])))
 
+    if args.arm == "treatment":
+        for item in WEFT:
+            ro(ROOT / item, "/opt/weft/" + item)
+        ro(inputs["database"], DB)
+        cmd.extend(
+            (
+                "--setenv",
+                "WEFT_DB_PATH",
+                DB,
+                "--setenv",
+                "WEFT_PROJECT",
+                str(targets["project"]),
+            )
+        )
+    return configure_pi(cmd, args.arm == "treatment")
+
+
+def configure_pi(
+    cmd: list[str], treatment: bool, *, semantic_search: bool = False
+) -> tuple[list[str], list[str], list[str]]:
     tools = ["read", "bash", "edit", "write", "codemode"]
     env = {
         "HOME": str(HOME),
@@ -271,7 +301,7 @@ def sandbox(
         "PI_CODING_AGENT_DIR": str(AGENT),
         "PI_OFFLINE": "1",
         "WEFT_CAPTURE": "0",
-        "WEFT_SEMANTIC_SEARCH": "0",
+        "WEFT_SEMANTIC_SEARCH": "1" if treatment and semantic_search else "0",
         "REGISTRY_FILE": "/output/tools.json",
     }
     pi = [
@@ -292,11 +322,7 @@ def sandbox(
         "--thinking",
         "medium",
     ]
-    if args.arm == "treatment":
-        for item in WEFT:
-            ro(ROOT / item, "/opt/weft/" + item)
-        ro(inputs["database"], DB)
-        env.update(WEFT_DB_PATH=DB, WEFT_PROJECT=str(targets["project"]))
+    if treatment:
         pi.extend(
             (
                 "-e",
@@ -387,7 +413,26 @@ def launch(
     auth_path: Path,
     output: Path,
     tools: list[str],
+    *,
+    embedding_key: Path | None = None,
 ) -> int:
+    endpoints = ENDPOINTS
+    bridge_args: list[str] = []
+    if embedding_key is not None:
+        if not embedding_key.is_file() or embedding_key.stat().st_mode & 0o077:
+            raise ValueError("Semantic Pi needs a private (0600) API key file")
+        cmd += ["--ro-bind", str(embedding_key), "/run-auth/key"]
+        endpoints = SEMANTIC_PI_ENDPOINTS
+        bridge_args = ["--codex-with-embeddings"]
+        pi = [
+            "/bin/sh",
+            "-eu",
+            "-c",
+            'OPENAI_API_KEY=$(/bin/cat /run-auth/key); test -n "$OPENAI_API_KEY"; '
+            'export OPENAI_API_KEY; exec "$@"',
+            "pi-embedding-auth",
+            *pi,
+        ]
     data = json_object(json.loads(auth_path.read_text()))
     codex = json_object(data.get("openai-codex")) if data is not None else None
     if codex is None or codex.get("type") != "oauth":
@@ -400,7 +445,7 @@ def launch(
         ):
             hosts.write(
                 "127.0.0.1 localhost\n"
-                + "".join(f"{ip} {host}\n" for host, ip in ENDPOINTS.items())
+                + "".join(f"{ip} {host}\n" for host, ip in endpoints.items())
             )
             hosts.seek(0)
             auth.write(json.dumps({"openai-codex": codex}).encode())
@@ -429,13 +474,18 @@ def launch(
                 "/usr/bin/python3",
                 "-I",
                 "/opt/bridge.py",
+                *bridge_args,
             ]
             question = args.question
             if question is None and not sys.stdin.isatty():
                 raise ValueError(
                     "without --question an interactive terminal is required"
                 )
-            with listeners(sockets, verified=lambda: registry_matches(output, tools)):
+            with listeners(
+                sockets,
+                endpoints=endpoints,
+                verified=lambda: registry_matches(output, tools),
+            ):
                 return subprocess.run(
                     cmd + pi + (["--print"] if question is not None else []),
                     check=False,

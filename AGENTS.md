@@ -11,6 +11,8 @@ Weft’s core is independent of the agent and its harness. The harness that prod
 
 **Do not enable live capture for normal use or onboarding.** It is experimental. Use reviewed session imports; in Pi set `WEFT_CAPTURE=0` and leave `WEFT_LIVE_CAPTURE` unset or `0`.
 
+For scored retrieval benchmarks, always use the [standard comparison report](docs/retrieval-report-template.md), including tokens, cost, and answer time separately from launcher time. Mark unavailable measurements explicitly.
+
 ## Query-only Pi smoke test
 
 From the repo whose memory you want to query, set `WEFT_ROOT` to your Weft checkout:

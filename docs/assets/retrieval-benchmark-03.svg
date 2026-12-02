@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="740" viewBox="0 0 1200 740" role="img" aria-labelledby="title desc">
+<title id="title">With Weft, OpenCode explained why the team dropped shard retries.</title>
+<desc id="desc">One Ketzai question with two parts. On GPT-5.1, OpenCode with Weft answered both correctly. Without Weft it answered neither and asked for the missing record. Both turns took about ten seconds.</desc>
+<rect width="1200" height="740" fill="#f7f6ef"/>
+<g font-family="DejaVu Sans, sans-serif" fill="#173731">
+<text x="56" y="54" font-size="18" font-weight="bold" fill="#196452" letter-spacing="2">WEFT   /   RETRIEVAL BENCHMARK 03</text>
+<g font-size="55" font-weight="bold"><text x="53" y="132">With Weft, OpenCode explained</text><text x="53" y="197">why shard retries weren’t the fix.</text></g>
+<text x="56" y="248" font-size="23">OpenCode 1.18.27  ·  GPT-5.1  ·  Same Ketzai checkout  ·  With Weft vs. without Weft</text>
+<rect x="54" y="283" width="1092" height="174" rx="12" fill="#153e35"/>
+<path d="M415 311V430 M786 311V430" stroke="#61877a"/>
+<g fill="#fff" font-size="41" font-weight="bold"><text x="80" y="352">2 vs 0</text><text x="443" y="352">~10 seconds</text><text x="814" y="352" font-size="35">1.96¢ vs 0.85¢</text></g>
+<g fill="#e1f3e9" font-size="20"><text x="81" y="390">parts answered correctly</text><text x="444" y="390">from question to final answer</text><text x="815" y="390">reported cost per turn (USD)</text></g>
+<g fill="#bdd5c9" font-size="17"><text x="81" y="423">The reason and the replacement</text><text x="444" y="423">10.03 s vs. 9.85 s</text><text x="815" y="423">Answered vs. asked for the ticket</text></g>
+<text x="56" y="505" font-size="19" font-weight="bold" fill="#196452" letter-spacing="1.4">WHAT EACH ANSWER CAUGHT</text>
+<g font-size="23"><text x="56" y="547">Without Weft, three repo searches found no matches. OpenCode asked to see the ticket.</text><text x="56" y="582">With Weft, it found five layout failures, one answer-key failure, and none at assembly.</text><text x="56" y="617">Instead of retrying assembly, the team simplified the layout and required matching-item IDs.</text></g>
+<path d="M56 654H1144" stroke="#bbc9be"/><g font-size="17" fill="#475c54"><text x="56" y="687">One question, one run per setup. Weft returned four source entries; neither final answer cited any.</text><text x="56" y="713">Turn costs exclude building project memory and the separate query-embedding request.</text></g>
+</g></svg>

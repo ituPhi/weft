@@ -1,6 +1,8 @@
 #!/usr/bin/env node
+import { spawnSync } from "node:child_process";
 import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 import { Connection, Database } from "@ladybugdb/core";
 import { resolveRepoMemory } from "../lib/repo-memory.mjs";
 
@@ -33,7 +35,15 @@ async function init(upgrades) {
 }
 
 const [command, flag, ...extra] = process.argv.slice(2);
-if (command === "inspect" && flag === undefined) {
+if (command === "bench") {
+  const child = spawnSync(
+    "python3",
+    ["-E", "-B", "-m", "benchmarks.isolated.bench", ...process.argv.slice(3)],
+    { cwd: fileURLToPath(new URL("..", import.meta.url)), stdio: "inherit" },
+  );
+  if (child.error) console.error(`weft bench: ${child.error.message}`);
+  process.exitCode = child.status ?? 1;
+} else if (command === "inspect" && flag === undefined) {
   try {
     const { startInspector } = await import("../lib/inspector.mjs");
     const { url, dbPath } = await startInspector(process.cwd());
@@ -48,7 +58,7 @@ if (command === "inspect" && flag === undefined) {
   (flag !== undefined && flag !== "--upgrade-v7" && flag !== "--upgrade-v8")
 ) {
   console.error(
-    "Usage: weft init [--upgrade-v7 | --upgrade-v8]\n       weft inspect",
+    "Usage: weft init [--upgrade-v7 | --upgrade-v8]\n       weft inspect\n       weft bench {open,check,run} FIXTURE --harness {pi,opencode} --setup {none,current,candidate}",
   );
   process.exitCode = 1;
 } else {
