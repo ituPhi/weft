@@ -47,7 +47,7 @@ For Pi, each block keeps its entry ID and an `origin`: `inherited` for an identi
 
 ## Import a local OpenCode export
 
-OpenCode support is offline only. Weft calls the installed `opencode` CLI; it does not read the OpenCode database directly or capture sessions as they happen.
+Import is offline: Weft calls the installed `opencode` CLI; it does not read the OpenCode database directly or capture sessions as they happen. To read the resulting memory in a session, use the separate [read-only OpenCode plugin](../README.md#query-memory-from-opencode).
 
 ### Export multiple sessions at once
 

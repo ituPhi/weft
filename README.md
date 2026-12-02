@@ -1,6 +1,6 @@
 # Weft
 
-Weft is local project memory for coding agents. Its import pipeline and graph are independent of the harness that produced a session. The current source readers turn Pi sessions and local OpenCode exports into takeaways linked to their source messages. Inspect the shared graph in a browser or query it from [Pi](https://pi.dev/).
+Weft is local project memory for coding agents. Its import pipeline and graph are independent of the harness that produced a session. The current source readers turn Pi sessions and local OpenCode exports into takeaways linked to their source messages. Inspect the shared graph in a browser or query it from [Pi](#query-memory-from-pi) or [OpenCode](#query-memory-from-opencode).
 
 ## First retrieval benchmark
 
@@ -36,11 +36,11 @@ pnpm run build
 pnpm run weft init
 ```
 
-This creates an empty database for the current Git repo. To populate it, follow the [memory pipeline guide](docs/memory-pipeline.md): select and review Pi sessions or [local OpenCode exports](docs/memory-pipeline.md#import-a-local-opencode-export), let Sol write cited takeaways and Luna classify and compare them, then import the graph. Takeaways are useful even if no pair qualifies for a link. After import, [browse the evidence in your browser](#inspect-memory-in-a-browser) or [query it from Pi](#query-memory-from-pi). You don’t need the capture server for either.
+This creates an empty database for the current Git repo. To populate it, follow the [memory pipeline guide](docs/memory-pipeline.md): select and review Pi sessions or [local OpenCode exports](docs/memory-pipeline.md#import-a-local-opencode-export), let Sol write cited takeaways and Luna classify and compare them, then import the graph. Takeaways are useful even if no pair qualifies for a link. After import, [browse the evidence in your browser](#inspect-memory-in-a-browser) or query it from [Pi](#query-memory-from-pi) or [OpenCode](#query-memory-from-opencode). None of these require the capture server.
 
 The database stays local. The pipeline’s model steps send reviewed text to OpenAI only after approval; inspecting the graph and following citations do not. Keep exports, transcripts, and run outputs private under Git-ignored `.local/` directories; set `umask 077` before creating them.
 
-OpenCode support is offline only: [export multiple sessions in batches](docs/memory-pipeline.md#export-multiple-sessions-at-once) with `node scripts/export-opencode-batches.mjs PROJECT NEW_OUTPUT`, review and redact the prepared transcripts, then use the same backfill and import as for Pi. A batch can mix both sources from the same exact checkout. There’s no OpenCode runtime plugin or live capture. See the [OpenCode export steps](docs/memory-pipeline.md#import-a-local-opencode-export) for the preparation command and manifest.
+To import OpenCode conversations, [export multiple sessions in batches](docs/memory-pipeline.md#export-multiple-sessions-at-once) with `node scripts/export-opencode-batches.mjs PROJECT NEW_OUTPUT`, review and redact the prepared transcripts, then use the same backfill and import as for Pi. A batch can mix both sources from the same exact checkout. The OpenCode query plugin only reads memory; it does not capture sessions. See the [OpenCode export steps](docs/memory-pipeline.md#import-a-local-opencode-export) for the preparation command and manifest.
 
 ### Use Weft in another Git repo
 
@@ -98,6 +98,22 @@ Stop the server, build with `pnpm run build`, then run `node scripts/import-sess
 MATCH (s:Session)-[:HAS_TAKEAWAY]->(t:Takeaway)-[:CITES]->(e:Entry)
 RETURN s.id, t.text, e.entryId LIMIT 5;
 ```
+
+## Query memory from OpenCode
+
+Install Weft’s dependencies with `pnpm install --frozen-lockfile` in the Weft checkout. From the target Git checkout, run `node /absolute/path/to/weft/scripts/weft.mjs init` if its memory database is not already initialized (build Weft first). Add the plugin’s **absolute file URL** to the target project’s `opencode.json`. Merge the entry with any existing plugins; don’t commit a machine-specific path to a shared configuration. For example:
+
+```json
+{
+  "plugin": [
+    "file:///absolute/path/to/weft/extensions/opencode/weft-plugin.mjs"
+  ]
+}
+```
+
+Start a **new** OpenCode session in that project (without `--pure`). Ask it to call `weft_query` with `{"cypher":"MATCH (t:Takeaway) RETURN count(t) AS n"}`. Zero is valid for a newly initialized repository. To verify an actual claim, find a relevant takeaway with `MATCH (t:Takeaway) RETURN t.id, t.text LIMIT 5`, then call `weft_query` with `{"evidenceFor":["<returned takeaway ID>"]}` and inspect the cited session, entry and excerpt. Empty arguments return the shared memory guide.
+
+The plugin resolves memory from the session directory, including linked worktrees. It rejects scratch database overrides: unset `WEFT_DB_PATH` and `WEFT_PROJECT` before launching. It supports local Cypher and evidence lookup only, regardless of `WEFT_SEMANTIC_SEARCH`. It does not write memory, capture turns, or contact a model. Tool results enter the OpenCode conversation and may be sent to the agent's configured model. To verify the integration without model credentials, run the [isolated runtime smoke test](tests/opencode-query-smoke/README.md) for OpenCode 1.18.27.
 
 ## Query memory from Pi
 

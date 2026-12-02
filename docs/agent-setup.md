@@ -41,7 +41,9 @@ JS
 )
 ```
 
-Report the actual DB path and takeaway count. Any agent can run the local check above. For browser access, run `node "$WEFT_ROOT/scripts/weft.mjs" inspect` from the target without a scratch override. For OpenCode, the supported session path is [offline export and import](memory-pipeline.md#import-a-local-opencode-export); there is no runtime plugin to launch.
+Report the actual DB path and takeaway count. Any agent can run the local check above. For browser access, run `node "$WEFT_ROOT/scripts/weft.mjs" inspect` from the target without a scratch override.
+
+**OpenCode only:** If the user wants in-session queries, offer the [read-only OpenCode plugin](../README.md#query-memory-from-opencode). An optional end-to-end check in a fresh session uses the user's configured model; don't claim the tool worked unless you saw its result. Installing it does not import or capture conversations. Use [offline export and import](memory-pipeline.md#import-a-local-opencode-export) separately to add reviewed evidence.
 
 **Pi only:** If the user wants the Pi integration, give them this launch command with **their actual paths filled in**. It adds Weft to their normal Pi tools and skills for that invocation only. The extension loads its memory skill; no global settings edits are needed.
 

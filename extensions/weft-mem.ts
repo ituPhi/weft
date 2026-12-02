@@ -1,22 +1,18 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
-import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { Type } from "typebox";
 import { enqueueLiveTurn } from "../lib/live-inbox.mjs";
 import {
-  evidenceWeft,
   memoryForCwd,
-  queryWeft,
-  searchWeft,
-} from "./weft-query.mjs";
+  memorySkill,
+  runMemoryQuery,
+} from "../lib/memory-query.mjs";
 
 const endpoint = "http://127.0.0.1:3847/messages";
 
 export default function weftMem(pi: ExtensionAPI) {
-  const skill = fileURLToPath(
-    new URL("./skills/weft-memory/SKILL.md", import.meta.url),
-  );
+  const skill = fileURLToPath(memorySkill);
   pi.on("resources_discover", () => ({ skillPaths: [skill] }));
   pi.on("before_agent_start", (event) => {
     event.systemPromptOptions.promptGuidelines.push(
@@ -37,36 +33,19 @@ export default function weftMem(pi: ExtensionAPI) {
         Type.Array(Type.String({ minLength: 1 }), { minItems: 1, maxItems: 5 }),
       ),
     }),
-    async execute(_id, { cypher, query, evidenceFor }, _signal, _update, ctx) {
-      if (
-        [cypher, query, evidenceFor].filter((value) => value !== undefined)
-          .length > 1
-      )
-        throw new Error("Choose one mode: query, evidenceFor, or cypher.");
-      if (
-        query === undefined &&
-        cypher === undefined &&
-        evidenceFor === undefined
-      )
-        return {
-          content: [
-            {
-              type: "text",
-              text: `Semantic search is ${process.env.WEFT_SEMANTIC_SEARCH === "1" ? "enabled" : "disabled"} in this session.\n\n${await readFile(skill, "utf8")}`,
-            },
-          ],
-          details: {},
-        };
-      const cwd = ctx.cwd ?? ctx.sessionManager.getCwd();
-      const result =
-        evidenceFor !== undefined
-          ? await evidenceWeft(evidenceFor, cwd)
-          : query !== undefined
-            ? await searchWeft(query, cwd)
-            : await queryWeft(cypher, cwd);
+    async execute(_id, args, _signal, _update, ctx) {
+      const result = await runMemoryQuery(
+        args,
+        ctx.cwd ?? ctx.sessionManager.getCwd(),
+      );
       return {
-        content: [{ type: "text", text: JSON.stringify(result) }],
-        details: result,
+        content: [
+          {
+            type: "text",
+            text: typeof result === "string" ? result : JSON.stringify(result),
+          },
+        ],
+        details: typeof result === "string" ? {} : result,
       };
     },
   });
