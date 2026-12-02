@@ -1,5 +1,7 @@
 # Live findings: save evidence first, draft later
 
+**Status: experimental, not ready for normal use. Keep capture off.** For everyday use, set `WEFT_CAPTURE=0` in Pi, leave `WEFT_LIVE_CAPTURE` unset or `0`, and [import reviewed, finished sessions](memory-pipeline.md) instead. The commands below are only for someone explicitly testing capture, not for onboarding.
+
 This is the **live** experiment. It starts at the end of a new Pi turn; it is not a command to index a directory of historical sessions. Pi does not choose whether to call a memory tool. The extension queues local input, and a separate worker does the model work. The historical importer and the read-only `weft_query` tool keep their own jobs.
 
 ```text
@@ -8,7 +10,7 @@ review and approve one packet → Luna → entry judgments + supported links
 pending finding → Cypher reads its evidence → approve → Sol draft or decline
 ```
 
-## Try it in one repository
+## Developer test only: use a disposable repository and synthetic conversation
 
 Build Weft with `pnpm run build`. Run these commands from the Git repository whose memory you want to use. Set `WEFT` to the absolute path of the Weft checkout. Stop any writer, including the legacy capture server, before opening the repo database with the worker.
 

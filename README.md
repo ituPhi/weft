@@ -12,6 +12,20 @@ This was one question with one run per setup, not an average. Both could search 
 
 ## Get started
 
+**Keep live capture off. It is experimental and not ready for normal use.** Import reviewed, finished sessions instead. In Pi, set `WEFT_CAPTURE=0` and leave `WEFT_LIVE_CAPTURE` unset or `0`. OpenCode export/import does not use live capture.
+
+**Using a coding agent?** Open it in the Git project you want Weft to remember and paste this:
+
+> Set up Weft in this project. Follow https://github.com/ituPhi/weft/blob/main/docs/agent-setup.md. Verify local database access and show me how to inspect this repo’s memory. Leave capture off and don’t import my sessions.
+
+The [agent setup guide](docs/agent-setup.md) covers installation, existing databases, and how to verify the result.
+
+**Ready to import?** Give the agent this separate instruction:
+
+> Help me import one finished session from this project (Pi or a local OpenCode export) using https://github.com/ituPhi/weft/blob/main/docs/agent-import.md. Help me choose it, prepare it locally, show me exactly what would be uploaded, and wait for my approval. Then help me inspect the takeaways and verify their citations in the database I choose.
+
+For manual setup:
+
 Requires Node.js 24 or newer and pnpm 10:
 
 ```sh
@@ -34,7 +48,7 @@ From the repo you want Weft to remember, run `node /absolute/path/to/weft/script
 
 Plain `init` creates a schema-v9 database but does not upgrade existing ones. For v7 or v8, stop writers, back up the database, then run `weft init --upgrade-v7` or `weft init --upgrade-v8` from the owning repo. For a legacy database you want to leave untouched, import into a separate scratch database and point inspection at it with `WEFT_DB_PATH`.
 
-## Smoke-test message capture (optional)
+## Developer experiment: smoke-test the capture server
 
 Run `pnpm run dev` to build Weft and start the capture server on `127.0.0.1:3847` (override with `WEFT_PORT`). To start capture for another initialized Git repo, run `node /absolute/path/to/weft/dist/index.js` from that repo.
 
@@ -95,7 +109,7 @@ WEFT_CAPTURE=0 pi --no-extensions --tools +codemode,+weft_query \
   -e builtin:codemode -e "$WEFT_ROOT/extensions/weft-mem.ts"
 ```
 
-The extension also loads the Weft memory skill. `weft_query` is a Pi tool used through codemode, not a shell command. For a smoke test try `text(await tools.weft_query({cypher: "MATCH (t:Takeaway) RETURN count(t) AS n"}))` in codemode. In Cypher mode it accepts one `MATCH` query, opens the current repository’s initialized database read-only for each call, and returns up to 50 rows within a 24 KB row-data budget. Override the file with `WEFT_DB_PATH`. To also capture this session, start `pnpm run dev` and omit `WEFT_CAPTURE=0`.
+The extension also loads the Weft memory skill. `weft_query` is a Pi tool used through codemode, not a shell command. For a smoke test try `text(await tools.weft_query({cypher: "MATCH (t:Takeaway) RETURN count(t) AS n"}))` in codemode. In Cypher mode it accepts one `MATCH` query, opens the current repository’s initialized database read-only for each call, and returns up to 50 rows within a 24 KB row-data budget. Override the file with `WEFT_DB_PATH`. Keep `WEFT_CAPTURE=0` for normal use.
 
 ## Optional semantic search
 
@@ -113,9 +127,9 @@ Normal scope is the Git common directory resolved from Pi’s working directory.
 
 ## Live capture → Luna findings → Sol drafts
 
-See [live findings](docs/live-findings.md) for the opt-in path. It does not require the capture server and does not import historical sessions. For experiments with links between imported sessions, see [linking experiments](docs/linking-experiments.md).
+This unfinished experiment is for deliberate development tests only. Do not enable it during setup or import. See [live findings](docs/live-findings.md) for test-only instructions. It does not require the capture server and does not import historical sessions. For experiments with links between imported sessions, see [linking experiments](docs/linking-experiments.md).
 
-## Capture a test Pi session
+## Developer experiment: capture a synthetic Pi session
 
 Leave `pnpm run dev` running on its default port (`3847`). In a second terminal at the repo root, explicitly load the extension:
 

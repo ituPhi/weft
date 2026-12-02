@@ -17,7 +17,7 @@ These runs show both outcomes, not how reliably Weft will find links in everyday
 
 ## How Weft writes memory
 
-This happens **after** the work. Optional live capture saves messages; it doesn’t start these steps.
+This happens **after** the work. Live capture is experimental and not ready for normal use. Leave it off; historical import needs no capture server.
 
 ```mermaid
 flowchart TD
