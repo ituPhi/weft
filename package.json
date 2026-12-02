@@ -29,13 +29,13 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
-    "@earendil-works/pi-coding-agent": "1.6.0",
-    "@types/node": "^24.0.0",
-    "typescript": "~6.0.2"
+    "@earendil-works/pi-coding-agent": "1.7.0",
+    "@types/node": "^26.6.11",
+    "typescript": "~7.0.2"
   },
   "dependencies": {
-    "@ladybugdb/core": "^0.22.3",
-    "@opencode-ai/plugin": "1.18.27",
-    "typebox": "1.3.27"
+    "@ladybugdb/core": "^0.23.0",
+    "@opencode-ai/plugin": "1.19.6",
+    "typebox": "1.4.7"
   }
 }
