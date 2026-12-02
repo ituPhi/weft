@@ -88,8 +88,13 @@ async function fixture(t) {
       assert.equal(url, 'https://api.openai.com/v1/decisions');
       assert.equal(model, 'gpt-6-luna');
       if (stage === 'classify') assert.equal(JSON.parse(input).takeaway, ${JSON.stringify(claim.text)});
+      if (questions.some(({ name }) => name === 'direction')) {
+        const { A, B } = JSON.parse(input);
+        assert.equal(A.ref, 'first/takeaway-1');
+        assert.equal(B.ref, 'second/takeaway-1');
+      }
       const answers = questions.map(({ name, choices }) => ({
-        name, type: 'choice', choice: choices[0].value,
+        name, type: 'choice', choice: name === 'direction' ? 'a_to_b' : choices[0].value,
         probabilities: choices.map(({ value }, i) => ({ value, probability: i === 0 ? 0.8 : 0.2 / (choices.length - 1) })),
       }));
       return Response.json({ answers });
@@ -183,16 +188,20 @@ test("backfill extracts with Sol first, classifies, and judges without consolida
       ],
     });
   }
-  const { edges } = JSON.parse(
+  const { edges, nominations } = JSON.parse(
     await readFile(join(run, "relationships.json"), "utf8"),
   );
+  assert.deepEqual(nominations, [
+    { from: "first/takeaway-1", to: "second/takeaway-1", similarity: 1 },
+    { from: "second/takeaway-1", to: "first/takeaway-1", similarity: 1 },
+  ]);
   assert.deepEqual(
     edges.map(({ from, relation, to }) => ({ from, relation, to })),
     [
       {
-        from: "second/takeaway-1",
+        from: "first/takeaway-1",
         relation: "adds_detail",
-        to: "first/takeaway-1",
+        to: "second/takeaway-1",
       },
     ],
   );
@@ -243,13 +252,26 @@ test("backfill rejects snapshots changed after approval before sending them", as
     assert.match(
       result.stderr,
       new RegExp(
-        `${stage}-takeaways\\.mjs failed:.*snapshot digest mismatch`,
+        `${stage} failed for ${session}:.*snapshot digest mismatch`,
         "s",
       ),
     );
     assert.match(await readFile(snapshot, "utf8"), /edited after approval/);
     assert.equal(await calls(), expectedCalls);
   }
+});
+
+test("a changed review lock stops within-batch judging", async (t) => {
+  const { run, invoke, calls } = await fixture(t);
+  const result = invoke(undefined, {
+    TAMPER_SNAPSHOT: join(run, "review-lock.json"),
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Approved review changed/);
+  assert.doesNotMatch(await calls(), /relate/);
+  await assert.rejects(readFile(join(run, "relationships.json")), {
+    code: "ENOENT",
+  });
 });
 
 test("backfill stops at invalid Sol evidence or a failed classifier", async (t) => {
@@ -263,7 +285,7 @@ test("backfill stops at invalid Sol evidence or a failed classifier", async (t) 
   assert.match(
     invoke([manifestFile, secondRun, "--approve"], { FAIL_STAGE: "classify" })
       .stderr,
-    /classify-takeaways.mjs failed/,
+    /classify failed for first/,
   );
   assert.equal(await calls(), "extract\nextract\nextract\nclassify\n");
   await assert.rejects(readFile(join(secondRun, "relationships.json")), {

@@ -55,9 +55,9 @@ for i in 0 1 2; do
   model_step extract-takeaways "$transcript" > "$run/$id/takeaways.json"
   model_step classify-takeaways "$run/$id/takeaways.json" "$transcript" > "$run/$id/classified.json"
 done
+pnpm run build
+model_step embed-run-takeaways "$run" --classified --approve
 model_step test-session-relationships "$run"
 for id in "${ids[@]}"; do model_step consolidate-takeaways "$run" "$id" > "$run/$id/result.json"; done
-pnpm run build
-model_step embed-run-takeaways "$run" --approve
 node scripts/import-session-graph.mjs "$run" "$db"
 node "tests/$experiment/verify.mjs" "$db" "$base/manifest.json"

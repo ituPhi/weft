@@ -162,10 +162,10 @@ async function fixture(t) {
       assert.equal(url, 'https://api.openai.com/v1/decisions');
       assert.equal(model, 'gpt-6-luna');
       if (stage === 'relate') {
-        assert.deepEqual([data.A.evidence[0].id, data.B.evidence[0].id], ['pi-question', 'prt_answer']);
+        assert.deepEqual([data.A.evidence[0].id, data.B.evidence[0].id].sort(), ['pi-question', 'prt_answer']);
       }
       return Response.json({ answers: questions.map(({ name, choices }) => {
-        const choice = stage === 'relate' ? 'answers_open_question' : choices[0].value;
+        const choice = name === 'direction' ? (data.A.evidence[0].id === 'prt_answer' ? 'a_to_b' : 'b_to_a') : name === 'relation' ? 'answers_open_question' : choices[0].value;
         return { name, type: 'choice', choice, confidence: 1, probabilities: choices.map(({ value }) => ({ value, probability: Number(value === choice) })) };
       }) });
     };

@@ -76,7 +76,7 @@ Two independent synthetic batches each had five earlier sessions competing for t
 
 Read-only queries on both v8 databases confirmed B and F cite the intended source records. Extraction explicitly converted 720 hours to 30 days in both cases. The positive pair therefore reached the judge with the numerical discrepancy intact. The judge reports a label, not a rationale: possible ambiguity between guest and anonymous accounts, or between an FAQ statement and observed behavior, is not a confirmed explanation. One matched pair does not establish general accuracy.
 
-To replay, use `python3 tests/scope-v8/run.py --approve-embeddings` from the repository root only after approving live calls, including embedding generated takeaway text. Requires unused `.local/scope-v8/`. The separate schema-v5 databases are `.local/scope-v8/{guest,member}/weft-v8.lbdb`.
+To replay, use `python3 tests/scope-v8/run.py --approve-embeddings` from the repository root only after approving live calls, including embedding generated takeaway text. Requires unused `.local/scope-v8/`. The runner embeds classified texts before automatic nomination and judging. The separate schema-v5 databases are `.local/scope-v8/{guest,member}/weft-v8.lbdb`.
 
 ### Judge-only control: same user wording
 
@@ -94,7 +94,7 @@ With the same direct-assertion pair, cited messages, and `gpt-6-luna` model, we 
 
 With five fixed synthetic claims, the live selector nominated four pairs. The judge accepted the adopted pnpm decision as superseding npm, rejected both comparisons involving a tentative Bun proposal, and flagged contradictory timeout values for the same release and environment as a conflict. A read-only query confirmed exactly those two edges in the scratch schema-v6 database. Independently replaying the v8 direct guest-retention pair and its different-user control through the expanded judge still returned no supported link for both. More choices expressed the new cases but did not fix the hard correction.
 
-Replay: build first, then run `python3 tests/link-choices-v9/run.py` (live calls, unused output directory). This fixture isolates selection, judgment, and import; it does not test extraction.
+Replay: build first, then run `python3 tests/link-choices-v9/run.py` (live calls, unused output directory). This fixture supplies fixed chronological cases explicitly to preserve the exhaustive replay; it does not use automatic nomination or extraction. Its synthetic vectors are used only for local import.
 
 ## V10: navigation depends on the task; a supported link does not
 

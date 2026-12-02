@@ -54,9 +54,9 @@ for case, kind in [('guest', 'anonymous'), ('member', 'authenticated')]:
             step('extract-takeaways', [transcript], folder/'takeaways.json')
             step('classify-takeaways', [folder/'takeaways.json', transcript], classified)
     (batch/'manifest.json').write_text(json.dumps(dict(project=project, sessions=sessions)))
+    step('embed-run-takeaways', [run, '--classified', '--approve'])
     step('test-session-relationships', [run])
     for s in sessions:
         sid = s['sessionId']
         step('consolidate-takeaways', [run, sid], run/sid/'result.json')
-    step('embed-run-takeaways', [run, '--approve'])
     step('import-session-graph', [run, batch/'weft-v8.lbdb'])

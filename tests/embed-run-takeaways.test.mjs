@@ -55,17 +55,21 @@ async function fixture(t) {
     transcript: "do not read",
   }));
   await writeFile(join(base, "manifest.json"), JSON.stringify({ sessions }));
-  const exec = (approval = "--approve", badModelText = "") =>
-    spawnSync(process.execPath, ["--import", preload, script, run, approval], {
-      encoding: "utf8",
-      env: {
-        ...process.env,
-        OPENAI_API_KEY: "mock",
-        TRACE: trace,
-        BAD_MODEL_TEXT: badModelText,
+  const exec = (approval = "--approve", badModelText = "", flags = []) =>
+    spawnSync(
+      process.execPath,
+      ["--import", preload, script, run, ...flags, approval],
+      {
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          OPENAI_API_KEY: "mock",
+          TRACE: trace,
+          BAD_MODEL_TEXT: badModelText,
+        },
       },
-    });
-  return { artifact, exec, result, trace, results };
+    );
+  return { artifact, exec, result, run, trace, results };
 }
 
 test("embeds only approved manifest takeaway texts, preserves order and retries missing artifacts", async (t) => {
@@ -114,6 +118,29 @@ test("embeds only approved manifest takeaway texts, preserves order and retries 
     [results.first, results.last, results.last],
   );
   await assert.rejects(readFile(artifact("unlisted")), { code: "ENOENT" });
+});
+
+test("explicit classified mode embeds reviewed texts before result files exist", async (t) => {
+  const { artifact, exec, result, run, trace } = await fixture(t);
+  for (const id of ["first", "empty", "last"]) {
+    await rm(result(id));
+    await writeFile(
+      join(run, id, "classified.json"),
+      JSON.stringify({
+        takeaways: id === "empty" ? [] : [{ text: id, evidence: "private" }],
+      }),
+    );
+  }
+  assert.notEqual(exec().status, 0); // No fallback to classified texts.
+  assert.notEqual(exec("--no", "", ["--classified"]).status, 0);
+  await assert.rejects(readFile(trace), { code: "ENOENT" });
+  const classified = exec("--approve", "", ["--classified"]);
+  assert.equal(classified.status, 0, classified.stderr);
+  assert.equal(await readFile(trace, "utf8"), '["first"]\n["last"]\n');
+  for (const id of ["first", "last"]) {
+    const { embeddings } = JSON.parse(await readFile(artifact(id), "utf8"));
+    validateTakeawayEmbedding(id, embeddings[0]);
+  }
 });
 
 test("preflight rejects invalid existing artifacts and symlink results before any request", async (t) => {

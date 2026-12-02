@@ -1,6 +1,6 @@
 # How a reviewed session becomes a Weft memory
 
-**You choose the conversations. Weft judges every eligible cross-session takeaway pair. It saves a takeaway relationship only when the judge finds support in the cited messages.** You can follow a takeaway’s citations even when it has no relationship to another takeaway.
+**You choose the conversations. Weft shortlists cross-session takeaway pairs, then judges them. It saves a takeaway relationship only when the judge finds support in the cited messages.** You can follow a takeaway’s citations even when it has no relationship to another takeaway.
 
 ## One question, three notebooks
 
@@ -25,7 +25,7 @@ flowchart TD
     B --> C["Extract takeaways with entry IDs"]
     C --> D["Classify each takeaway"]
     D --> V["Embed each takeaway text"]
-    V --> E["Judge every eligible earlier/later pair using cited entries"]
+    V --> E["Nominate by cosine, then judge using cited entries"]
     E --> G["Import takeaways, citations and supported links"]
     E -. optional separate step .-> F["Write a session passage"]
     F --> G
@@ -36,9 +36,9 @@ A **takeaway** is a claim worth remembering, with pointers to the entries it cam
 
 New extractions also carry `entities` (the specific things a claim refers to) and `openQuestions` (questions still unresolved at session end). Sol writes both in the extraction call; empty lists are valid. The lists stay on the takeaway in the local JSON through classification and consolidation. Older files may lack them. In v4 they are string-list properties on `Takeaway`, not separate graph nodes, and the judge reads them as context, not proof. They do not filter the comparison pool.
 
-**Sol-first backfill does not require consolidation.** If you choose to write session passages separately, judge the links first. We compare all eligible takeaway pairs and their cited entries. A later takeaway can answer, correct, or add detail to an earlier one. Sharing a topic is not enough. If no link is supported, we write no edge; that means the judge found no supported relationship, not that none exists.
+**Sol-first backfill does not require consolidation.** If you choose to write session passages separately, judge the links first. Within the batch, each takeaway nominates up to three takeaways from other sessions by meaning alone (cosine similarity). Dates do not remove candidates. Luna judges each unique pair once using the cited evidence. A later takeaway can answer, correct, or add detail to an earlier one. Sharing a topic is not enough. If no link is supported, we write no edge; that means the judge found no supported relationship, not that none exists.
 
-An optional **consolidation** is one short passage about the session. Its writer receives the classified takeaways plus any supported outgoing links and their earlier takeaways. This lets a later passage explain what changed _without rewriting an earlier session with knowledge from the future_. With no links, the writer still produces a passage.
+An optional **consolidation** is one short passage about the session. Its writer receives the classified takeaways plus supported outgoing links to strictly earlier takeaways (only for this optional historical passage). This lets a later passage explain what changed _without rewriting an earlier session with knowledge from the future_. With no links, the writer still produces a passage.
 
 For the separate **turn-by-turn candidate experiment**, see [Does the turn contain a memory?](memory-decisions.md). It replays reviewed evidence without importing or changing this graph.
 
@@ -63,7 +63,7 @@ node scripts/export-opencode-batches.mjs "$project" "$out" --limit 25 --batch-si
 
 `--dry-run` lists IDs without exporting or creating files. Omit `--limit` to select all root sessions reported by `opencode session list` for that exact checkout. Child sessions are not listed; use an explicit export below if needed. The default batch size is 10. The output directory must be new: the script will not overwrite existing reviews.
 
-Each `batch-001/`, `batch-002/`, etc. contains private raw exports, prepared `*.transcript.json` review copies and one `manifest.json`. Empty sessions are skipped. If an export fails, the script stops without publishing that batch; completed batches remain usable. No model is called and nothing is imported. Review each transcript, remove unwanted sessions from its manifest, then follow [Sol-first backfill](#sol-first-backfill-no-live-capture) with `batch="$out/batch-001"` (repeat per approved batch). Within a batch, all eligible pairs are judged. To discover candidates from earlier imports too, see **Link against an earlier import** below.
+Each `batch-001/`, `batch-002/`, etc. contains private raw exports, prepared `*.transcript.json` review copies and one `manifest.json`. Empty sessions are skipped. If an export fails, the script stops without publishing that batch; completed batches remain usable. No model is called and nothing is imported. Review each transcript, remove unwanted sessions from its manifest, then follow [Sol-first backfill](#sol-first-backfill-no-live-capture) with `batch="$out/batch-001"` (repeat per approved batch). Within a batch, each takeaway can nominate its three closest cross-session neighbors regardless of time. To discover candidates from earlier imports too, see **Link against an earlier import** below.
 
 ### Export one known session manually
 
@@ -111,11 +111,11 @@ node --env-file-if-exists=.env scripts/backfill-takeaways.mjs "$batch/manifest.j
 
 ```
 
-Inspect `$run/<sessionId>/takeaways.json` (Sol’s claims), `classified.json` (Luna’s scores and scope), and `$run/relationships.json` (`checks` for all judgments, `edges` for supported links). `result.json` contains the classified takeaways without a passage. The sibling `embeddings.json` holds the required vectors, model, and text hashes. Empty sessions need no vectors. The local importer checks vector count, model, finite nonzero 1,536-dimensional values, and a SHA-256 hash of the exact takeaway text. A missing or invalid record rejects the batch; it never imports a takeaway first and schedules its vector for later. To import that run locally, execute `node scripts/import-session-graph.mjs "$run" "$db"`.
+Inspect `$run/<sessionId>/takeaways.json` (Sol’s claims), `classified.json` (Luna’s scores and scope), and `$run/relationships.json` (`nominations` for shortlisted pairs and their cosine scores, `checks` for judgments, `edges` for supported links). `result.json` contains the classified takeaways without a passage. The sibling `embeddings.json` holds the required vectors, model, and text hashes. Empty sessions need no vectors. The local importer checks vector count, model, finite nonzero 1,536-dimensional values, and a SHA-256 hash of the exact takeaway text. A missing or invalid record rejects the batch; it never imports a takeaway first and schedules its vector for later. To import that run locally, execute `node scripts/import-session-graph.mjs "$run" "$db"`.
 
-Sol reads the reviewed session **without Luna message annotations** and writes zero to three cited takeaways. Luna labels those takeaways, then evaluates eligible cross-session pairs using the claims and their original cited evidence. This path doesn't spend another Sol call writing a passage. Embedding the takeaway text with `text-embedding-3-small` is part of this approved pipeline even when semantic query mode is off. It doesn't merge nodes, promote live drafts, or touch the repo database unless explicitly imported there.
+Sol reads the reviewed session **without Luna message annotations** and writes zero to three cited takeaways. Luna labels those takeaways. Weft embeds the exact takeaway texts, nominates pairs locally, then Luna evaluates them using the claims and their original cited evidence. This path doesn't spend another Sol call writing a passage. Embedding the takeaway text with `text-embedding-3-small` is part of this approved pipeline even when semantic query mode is off. It doesn't merge nodes, promote live drafts, or touch the repo database unless explicitly imported there.
 
-For each pair, the question is: **What does later B establish about earlier A?** A restatement of the same claim with no substantive addition is `REPEATS`; a distinct occurrence is not automatically a repeat. A proposal to change a policy does not supersede it. When the evidence supports no relationship, keep the classifier verdict in the run but add no edge. A single session therefore yields no cross-session links.
+For each pair, the question is: **What relationship do the citations support, if any, and in which direction?** Input order does not imply chronology. A restatement of the same claim with no substantive addition is `REPEATS`; a distinct occurrence is not automatically a repeat. A proposal to change a policy does not supersede it. When the evidence supports no relationship, keep the classifier verdict in the run but add no edge. A single session therefore yields no cross-session links.
 
 ```cypher
 MATCH (later:Takeaway)-[r:REPEATS]->(earlier:Takeaway)
@@ -123,6 +123,10 @@ RETURN later.text, earlier.text, r.probabilities
 ```
 
 Schema v9 preserves the model's option probabilities as JSON on new supported links; historical links without distributions keep null. Use a fresh database for each independent judging experiment. To preserve a v8 database for continued use, explicitly upgrade a backup with `--upgrade-v8`; an upgrade does not rerun the judge. Scores are judgments about the relationship, not probabilities that a claim is true.
+
+### Where the core pipeline lives
+
+`lib/pipeline/process-batch.mjs` is the entry point for processing one approved manifest. It validates and pins the reviewed inputs, extracts all sessions, then classifies and embeds each session and judges nominated pairs. Stages pass values directly; the files are a private record for review and import, not stdout exchanged between processes. The commands in `scripts/` remain available for both complete runs and individual stages. The importer is deliberately separate: approving external processing does **not** approve writing to the database.
 
 ### Link against an earlier import
 
@@ -146,26 +150,32 @@ These are individual scripts, not one automatic job. From the repo root, use Nod
 
    **Coming from v3 or older?** Use a fresh run and re-extract from the approved transcript; old extractions lack the new fields. Use `WEFT_USAGE_LOG="$run/usage.jsonl"` in the environment to track model calls. Do not infer scores from old `kind` labels. To preserve your previous database, export `WEFT_DB_PATH="$PWD/.local/backfill-experiment.lbdb"` before import and use that same database path when inspecting the results.
 
-4. **Judge every eligible cross-session pair.** We removed the model selector: it saved calls, but a skipped pair was indistinguishable from a rejected one in the graph. Within the manifest batch, compare A to B exactly once when they are from different sessions and A’s last cited message is strictly earlier than B’s first. Ties and overlapping citation windows are excluded. There is no shortlist or similarity threshold. This costs one decision per eligible pair (quadratic in the worst case).
+4. **Review and embed the classified texts.** Check the `takeaways[].text` in every manifest session’s `classified.json`. Only after authorizing those exact texts for upload to OpenAI, run:
 
-   Luna reads both claims, annotations, and cited turns, then chooses `ANSWERS`, `CORRECTS`, `ADDS_DETAIL`, `SUPERSEDES`, `CONFLICTS_WITH`, `REPEATS`, or no supported link. `relationships.json` records every verdict; only supported links go into consolidation and the graph. An optional second argument supplies explicit cases for targeted regression tests instead of the exhaustive walk.
+   ```sh
+   pnpm run build
+   node --env-file-if-exists=.env scripts/embed-run-takeaways.mjs "$run" --classified --approve
+   ```
+
+   This sends only the takeaway texts, before any `result.json` exists. For an older completed run that only needs vectors for import, review the texts in `result.json` and omit `--classified`. The Sol-first wrapper already writes vectors. If embedding fails, resolve the issue before judging or importing; do not use a subset.
+
+5. **Nominate and judge cross-session pairs.** In both this path and Sol-first backfill, rank all other-session takeaways by cosine and nominate up to three per takeaway, breaking ties by takeaway reference. Mutual nominations produce just one Luna call. Dates, including overlapping citation windows, do not affect ranking. Scores are recorded locally and are not sent to the judge. Luna can find no supported link; directed relationships such as a correction require the evidence to establish which claim corrects which.
+
+   Luna reads both claims, annotations, and cited turns, then chooses `ANSWERS`, `CORRECTS`, `ADDS_DETAIL`, `SUPERSEDES`, `CONFLICTS_WITH`, `REPEATS`, or no supported link. `relationships.json` records the nominations and verdicts separately. Only supported links go into consolidation and the graph. Automatic mode requires matching embedding artifacts for every nonempty session; there is no fallback. An optional second argument supplies explicit diagnostic cases: this judges just those pairs without embeddings or automatic nomination.
 
    ```sh
    node scripts/test-session-relationships.mjs "$run"
    ```
 
-5. **Consolidate and save**, once per session. The script reads `classified.json` and `relationships.json`; redirect its JSON output to keep the passage and its takeaways together.
+6. **Consolidate and save**, once per nonempty session. For a session with no takeaways, copy its `classified.json` to `result.json` instead. The script reads `classified.json` and `relationships.json`; redirect its JSON output to keep the passage and its takeaways together.
 
    ```sh
    node scripts/consolidate-takeaways.mjs "$run" "$id" > "$run/$id/result.json"
    ```
 
-6. **Embed the takeaway texts (manual and older runs only).** After reviewing and authorizing the generated texts for OpenAI, run `node --env-file-if-exists=.env scripts/embed-run-takeaways.mjs "$run" --approve`. The Sol-first wrapper already writes these artifacts. If embedding fails, do not import a subset; resolve the issue first.
-
 7. **Import locally** after every session has a result and every takeaway has its matching embedding. Stop the capture server first. This step makes no model calls.
 
    ```sh
-   pnpm run build
    node scripts/import-session-graph.mjs "$run" # initialized Git repository of manifest.project
    ```
 

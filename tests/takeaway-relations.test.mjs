@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -119,7 +120,7 @@ test("relationship judge preserves supported and rejected decisions and prefligh
     };
   `);
   assert.equal(success.status, 0, success.stderr);
-  const { edges, checks } = JSON.parse(
+  const { edges, checks, nominations } = JSON.parse(
     await readFile(join(run, "relationships.json"), "utf8"),
   );
   const supported = {
@@ -128,6 +129,7 @@ test("relationship judge preserves supported and rejected decisions and prefligh
     to: "earlier/takeaway-1",
     probabilities: distribution,
   };
+  assert.equal(nominations, undefined);
   assert.deepEqual(edges, [supported]);
   assert.deepEqual(checks, [
     { ...supported, expected: "repeats", confidence: 0.7 },
@@ -200,4 +202,96 @@ test("relationship judge preserves supported and rejected decisions and prefligh
   assert.equal(failure.status, 1);
   assert.match(failure.stderr, /Invalid cited turn: later\/takeaway-1/);
   assert.doesNotMatch(failure.stderr, /Unexpected fetch/);
+});
+
+test("automatic relationship replay uses saved vectors and never falls back", async (t) => {
+  const base = await mkdtemp(join(tmpdir(), "weft-auto-relations-"));
+  t.after(() => rm(base, { recursive: true, force: true }));
+  const run = join(base, "run");
+  const project = "/synthetic/replay";
+  const save = (path, value) => writeFile(path, JSON.stringify(value));
+  const sessions = [];
+  const vector = (text) => ({
+    embedding: [1, ...Array(1535).fill(0)],
+    embeddingModel: "text-embedding-3-small",
+    embeddingTextHash: createHash("sha256").update(text).digest("hex"),
+  });
+  for (const [index, sessionId] of ["earlier", "later", "empty"].entries()) {
+    const path = join(base, `${sessionId}.jsonl`);
+    const timestamp = `2026-01-0${index + 1}T12:00:00Z`;
+    const text = `${sessionId} text`;
+    await writeFile(
+      path,
+      `${[
+        { type: "session", version: 3, id: sessionId, cwd: project, timestamp },
+        {
+          type: "message",
+          id: "turn",
+          parentId: null,
+          timestamp,
+          message: { role: "user", content: text },
+        },
+      ]
+        .map(JSON.stringify)
+        .join("\n")}\n`,
+    );
+    const transcript = `${sessionId}.transcript.json`;
+    await save(join(base, transcript), [{ id: "turn", role: "user", text }]);
+    sessions.push({ sessionId, path, transcript });
+    await mkdir(join(run, sessionId), { recursive: true });
+    await save(join(run, sessionId, "classified.json"), {
+      takeaways: sessionId === "empty" ? [] : [{ text, evidence: ["turn"] }],
+    });
+  }
+  await save(join(base, "manifest.json"), { project, sessions });
+  const script = new URL(
+    "../scripts/test-session-relationships.mjs",
+    import.meta.url,
+  );
+  const judge = (stub) =>
+    spawnSync(
+      process.execPath,
+      [
+        "--import",
+        `data:text/javascript,${encodeURIComponent(stub)}`,
+        script.pathname,
+        run,
+      ],
+      {
+        encoding: "utf8",
+        env: { ...process.env, OPENAI_API_KEY: "stub", WEFT_USAGE_LOG: "" },
+      },
+    );
+  const noFetch = `globalThis.fetch = () => { throw Error('Unexpected fetch'); };`;
+  const missing = judge(noFetch);
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /Cannot load .*embeddings\.json.*ENOENT/);
+  const laterPath = join(run, "later", "embeddings.json");
+  await save(join(run, "earlier", "embeddings.json"), {
+    embeddings: [vector("earlier text")],
+  });
+  await save(laterPath, { embeddings: [vector("stale text")] });
+  const stale = judge(noFetch);
+  assert.equal(stale.status, 1);
+  assert.match(stale.stderr, /Invalid takeaway embedding/);
+  await save(laterPath, { embeddings: [vector("later text")] });
+  const success = judge(
+    `globalThis.fetch = async () => ({ ok: true, json: async () => ({ answers: [
+      { name: 'relation', type: 'choice', choice: 'repeats', probabilities: ${JSON.stringify(wire)} },
+      { name: 'direction', type: 'choice', choice: 'undetermined' },
+    ] }) });`,
+  );
+  assert.equal(success.status, 0, success.stderr);
+  const result = JSON.parse(
+    await readFile(join(run, "relationships.json"), "utf8"),
+  );
+  assert.deepEqual(result.nominations, [
+    { from: "earlier/takeaway-1", to: "later/takeaway-1", similarity: 1 },
+    { from: "later/takeaway-1", to: "earlier/takeaway-1", similarity: 1 },
+  ]);
+  assert.equal(result.checks.length, 1);
+  assert.equal(result.checks[0].direction, "undetermined");
+  assert.equal(result.edges.length, 1);
+  assert.equal(result.edges[0].from, "earlier/takeaway-1");
+  assert.equal(result.edges[0].to, "later/takeaway-1");
 });

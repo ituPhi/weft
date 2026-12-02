@@ -38,7 +38,14 @@ for i,(sid,text) in enumerate(texts.items(),1):
     )
     (folder/'embeddings.json').write_text(json.dumps(dict(embeddings=[embedding])))
 (base/'manifest.json').write_text(json.dumps(dict(project=project,sessions=sessions)))
-for script,args in [('test-session-relationships',[]),('import-session-graph',[base/'test.lbdb'])]:
+# Keep the historical exhaustive judge experiment independent of nomination.
+cases = run/'cases.json'
+ids = list(texts)
+cases.write_text(json.dumps([
+    [earlier, 1, later, 1]
+    for i, later in enumerate(ids) for earlier in ids[:i]
+]))
+for script,args in [('test-session-relationships',[cases]),('import-session-graph',[base/'test.lbdb'])]:
     subprocess.run(['node','--env-file-if-exists=.env',f'scripts/{script}.mjs',run,*args],check=True)
 checks=json.loads((run/'relationships.json').read_text())['checks']
 observed={(c['from'].split('/')[0],c['to'].split('/')[0]):c['relation'] for c in checks if c['relation']!='no_supported_link'}

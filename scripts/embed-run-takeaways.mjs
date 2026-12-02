@@ -25,28 +25,31 @@ async function requireDirectory(path) {
   }
 }
 
-async function readTexts(directory) {
+async function readTexts(directory, source) {
   await requireDirectory(directory);
-  const resultPath = join(directory, "result.json");
-  const result = await readJson(resultPath);
+  const sourcePath = join(directory, source);
+  const result = await readJson(sourcePath);
   if (
     !Array.isArray(result?.takeaways) ||
     result.takeaways.some(
       (item) => typeof item?.text !== "string" || !item.text.trim(),
     )
   ) {
-    throw new Error(`Expected takeaway texts in ${resultPath}`);
+    throw new Error(`Expected takeaway texts in ${sourcePath}`);
   }
   return result.takeaways.map(({ text }) => text);
 }
 
 async function main() {
-  const [runArg, approval, ...extra] = process.argv.slice(2);
-  if (!runArg || approval !== "--approve" || extra.length) {
+  const [runArg, ...flags] = process.argv.slice(2);
+  const classified = flags[0] === "--classified";
+  const approval = classified ? flags.slice(1) : flags;
+  if (!runArg || approval.length !== 1 || approval[0] !== "--approve") {
     throw new Error(
-      "Usage: node scripts/embed-run-takeaways.mjs <run-directory> --approve (after reviewing the result.json takeaway texts for upload)",
+      "Usage: node scripts/embed-run-takeaways.mjs <run-directory> [--classified] --approve (after reviewing the classified.json or, by default, result.json takeaway texts for upload)",
     );
   }
+  const source = classified ? "classified.json" : "result.json";
   if (runArg.split(/[\\/]/).includes("..")) {
     throw new Error("Run path must not contain parent traversal.");
   }
@@ -68,7 +71,7 @@ async function main() {
     }
     seen.add(id);
     const directory = join(run, id);
-    const texts = await readTexts(directory);
+    const texts = await readTexts(directory, source);
     const path = join(directory, "embeddings.json");
     const existing = await readJson(path, true);
     if (existing === undefined) {
@@ -92,7 +95,7 @@ async function main() {
 
   for (const { directory, path, texts } of pending) {
     const embeddings = await generateTakeawayEmbeddings(texts);
-    const current = await readTexts(directory);
+    const current = await readTexts(directory, source);
     if (
       current.length !== texts.length ||
       current.some((text, index) => text !== texts[index])

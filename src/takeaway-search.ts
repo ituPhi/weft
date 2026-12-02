@@ -151,7 +151,7 @@ export async function generateTakeawayEmbeddings(texts: string[]) {
   }));
 }
 
-function cosine(a: number[], b: number[]) {
+export function cosineSimilarity(a: number[], b: number[]) {
   let dot = 0;
   let aSquared = 0;
   let bSquared = 0;
@@ -262,7 +262,7 @@ export function createTakeawaySearch(
       const hits = candidates
         .map(({ embedding, ...hit }) => ({
           ...hit,
-          similarity: cosine(queryVector, embedding),
+          similarity: cosineSimilarity(queryVector, embedding),
         }))
         .sort(
           (a, b) =>

@@ -2,7 +2,8 @@ import { logUsage } from "./log-usage.mjs";
 import { readFile } from "node:fs/promises";
 import { labelGuide } from "./takeaway-labels.mjs";
 
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { eligiblePairs } from "./eligible-pairs.mjs";
 
 const [run, sessionId] = process.argv.slice(2);
 if (!run || !sessionId || !process.env.OPENAI_API_KEY)
@@ -10,11 +11,24 @@ if (!run || !sessionId || !process.env.OPENAI_API_KEY)
     "Supply a linked batch directory, session ID, and OPENAI_API_KEY.",
   );
 const json = async (path) => JSON.parse(await readFile(path, "utf8"));
-const { edges } = await json(join(run, "relationships.json"));
+const { edges, nominations } = await json(join(run, "relationships.json"));
 const { takeaways } = await json(join(run, sessionId, "classified.json"));
 const relationships = [];
-// Only the later session sees the link. Do not leak future outcomes into earlier passages.
-for (const edge of edges.filter((e) => e.from.startsWith(`${sessionId}/`))) {
+// A historical passage may only consult earlier evidence. The graph itself
+// is retrospective: semantic nominations are never restricted by time.
+const outgoing = edges.filter((edge) => edge.from.startsWith(`${sessionId}/`));
+let historicalPairs;
+if (outgoing.length && nominations) {
+  const manifest = await json(join(dirname(run), "manifest.json"));
+  historicalPairs = new Set(
+    (await eligiblePairs(run, manifest)).map(
+      ([a, i, b, j]) => `${b}/takeaway-${j}:${a}/takeaway-${i}`,
+    ),
+  );
+}
+for (const edge of outgoing) {
+  if (historicalPairs && !historicalPairs.has(`${edge.from}:${edge.to}`))
+    continue;
   const match = /^([\w-]+)\/takeaway-([1-9]\d*)$/.exec(edge.to);
   if (!match) throw new Error("Invalid target takeaway reference");
   const prior = await json(join(run, match[1], "classified.json"));
