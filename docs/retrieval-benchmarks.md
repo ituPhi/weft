@@ -53,3 +53,13 @@ The control searched the checkout and original transcripts. The treatment read t
 For this question, **takeaway → cited messages** was useful without semantic search or takeaway-to-takeaway links. The control could recover the answer too; the observed benefit was a shorter search and a more traceable answer. These figures cover retrieval only, not the cost of generating and classifying takeaways. They do not establish typical savings or whether Weft helps when the database lacks the answer.
 
 For a repeat, freeze the evidence before either agent runs, isolate both session directories, verify the active tool lists differ only by `weft_query`, and send the same neutral question as message one. Score answer correctness separately from tool use. Earlier attempts in which a control could read the treatment transcript or the treatment had a registered but inactive tool are **not** benchmark results. Keep individual transcripts and run outputs private.
+
+## 2. Does Pi use semantic search when it is available? (2026-12-01)
+
+![Semantic Weft versus no Weft: 25.71 vs. 41.88 seconds, estimated model cost of $0.0381 vs. $0.0660, and four vs. zero source entries cited.](assets/retrieval-benchmark-02.svg)
+
+[Download the PNG for sharing](assets/retrieval-benchmark-02.png).
+
+Two fresh, isolated agents received the same English-plan question as benchmark 01. This time all six takeaways in the treatment database were embedded with `text-embedding-3-small`. Pi chose semantic search without a hint, ranked the relevant takeaway first, then read citations and made two local Cypher queries. The control searched the original records without Weft.
+
+Both recovered the guidance change. The treatment distinguished a planned recalculation assertion from the reported browser pass; the control overstated that assertion but included the 38 focused tests the treatment missed. This single pair compares semantic-enabled Weft with **no Weft**, not with Cypher alone. The quoted costs are Pi estimates for the answer turns; indexing and the query-embedding charge were not recorded.

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="740" viewBox="0 0 1200 740" role="img" aria-labelledby="title desc">
+<title id="title">Semantic search found the right takeaway first.</title>
+<desc id="desc">One blind comparison against no Weft. Semantic Weft answered in 25.71 versus 41.88 seconds, with four versus zero source citations. It distinguished planned from verified browser checks but missed a focused test result.</desc>
+<rect width="1200" height="740" fill="#f7f6ef"/>
+<g font-family="DejaVu Sans, sans-serif" fill="#173731">
+<text x="56" y="54" font-size="18" font-weight="bold" fill="#196452" letter-spacing="2">WEFT   /   RETRIEVAL BENCHMARK 02</text>
+<g font-size="55" font-weight="bold"><text x="53" y="132">Semantic search found the</text><text x="53" y="197">right takeaway first.</text></g>
+<text x="56" y="248" font-size="23">Same question. Six embedded takeaways. Pi chose search without a hint.</text>
+<rect x="54" y="283" width="1092" height="174" rx="12" fill="#153e35"/>
+<path d="M415 311V430 M786 311V430" stroke="#61877a"/>
+<g fill="#fff" font-size="41" font-weight="bold"><text x="80" y="352">39% less</text><text x="443" y="352">42% lower</text><text x="814" y="352">4 vs 0</text></g>
+<g fill="#e1f3e9" font-size="20"><text x="81" y="390">time to answer</text><text x="444" y="390">Pi-estimated model cost</text><text x="815" y="390">source messages cited</text></g>
+<g fill="#bdd5c9" font-size="17"><text x="81" y="423">25.71 s vs. 41.88 s</text><text x="444" y="423">$0.0381 vs. $0.0660</text><text x="815" y="423">Semantic Weft vs. no Weft</text></g>
+<text x="56" y="514" font-size="19" font-weight="bold" fill="#196452" letter-spacing="1.4">WHAT EACH ANSWER CAUGHT</text>
+<g font-size="23"><text x="56" y="558">Weft cited the browser report without claiming every planned assertion passed.</text><text x="56" y="596">The control overstated one browser check, but recovered the 38 focused tests</text><text x="56" y="628">that Weft missed.</text></g>
+<path d="M56 654H1144" stroke="#bbc9be"/><g font-size="17" fill="#475c54"><text x="56" y="687">One question, one run per arm. Compares the whole Weft setup with no Weft, not semantic search with Cypher.</text><text x="56" y="713">Model costs exclude indexing and the separate query-embedding request.</text></g>
+</g></svg>
