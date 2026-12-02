@@ -13,7 +13,7 @@ Write in plain language so someone new to Weft can understand the change:
 1. **Goal:** What problem are you solving, and why does it matter? What would success look like?
 2. **Change:** What does the PR do, and how does it solve the problem?
 3. **Why this approach:** Why is it a good fit? Name the main trade-off or a simpler alternative if it helps explain the choice.
-4. **How to verify:** Give the setup, commands or steps, and expected result so a reviewer can try it end to end. Run `pnpm run check` and the relevant tests; state what you actually verified and what you didn’t.
+4. **How to verify:** Give the setup, commands or steps, and expected result so a reviewer can try it end to end. Run `pnpm run check` and the relevant tests; for Python benchmark harness changes also run `pnpm run check:python` ([setup](benchmarks/isolated/README.md)). In your review, state what you actually verified and what you didn’t.
 
 Retrieval benchmarks are on demand, not a PR gate. When one is requested, use the [benchmark protocol](docs/retrieval-benchmark-protocol.md) and the requested baseline (no Weft or a previous Weft version). Report what you measured and its limits. Otherwise describe the checks appropriate to the change.
 

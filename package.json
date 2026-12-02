@@ -19,7 +19,8 @@
     "dev": "pnpm run build && node dist/index.js",
     "lint": "biome lint .",
     "format": "biome format --write .",
-    "check": "biome check . && pnpm run typecheck"
+    "check": "biome check . && pnpm run typecheck",
+    "check:python": "ruff check benchmarks && ruff format --check benchmarks && basedpyright --project pyproject.toml && python3 -m unittest benchmarks.isolated.test_bridge"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",

@@ -7,6 +7,8 @@ Benchmarks are on demand, not a prerequisite for changing Weft. Run only the com
 
 There is no fixed question set or required number of runs. The notes below describe how to reproduce the [first controlled comparison](retrieval-benchmarks.md) when useful. For a version comparison, give both agents Weft and vary the version being tested.
 
+For a new **Pi, no-Weft vs graph-only Weft** comparison on Linux, use the [reusable isolated launcher](../benchmarks/isolated/README.md). The code belongs in `benchmarks/isolated/`; the evidence, database, local configuration and run outputs do not. The historical settings below describe benchmark 01, not requirements for every comparison.
+
 ## 1. Freeze the question and the evidence
 
 Before running either arm, write down the exact neutral question, the expected facts, the original entries supporting them, and anything the record does **not** establish. For example, a merged PR is not a verified deployment. Do not mention tools or request citations in one arm but not the other.

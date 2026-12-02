@@ -1,0 +1,15 @@
+# Static checks for the reusable benchmark harness. No Python runtime dependencies.
+[tool.basedpyright]
+include = ["benchmarks"]
+pythonVersion = "3.9"
+pythonPlatform = "Linux"
+typeCheckingMode = "standard"
+reportMissingParameterType = "error"
+reportImplicitRelativeImport = "error"
+
+[tool.ruff]
+target-version = "py39"
+extend-exclude = [".local"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "EXE", "PLW1510"]

@@ -1,0 +1,9 @@
+{
+  "project_snapshot": "/absolute/path/to/private/fixtures/project",
+  "project": "/absolute/original/project/path",
+  "history": "/absolute/path/to/private/fixtures/reviewed-history",
+  "database": "/absolute/path/to/private/fixtures/memory.lbdb",
+  "pi_release": "/absolute/path/to/pi/install/releases/PINNED_VERSION",
+  "node_runtime": "/absolute/path/to/pinned-node-runtime",
+  "auth_file": "/absolute/path/to/private/benchmark-pi-auth.json"
+}

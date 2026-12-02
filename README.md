@@ -8,7 +8,7 @@ Both fresh Pi sessions answered the same question correctly. With Weft, Pi cited
 
 [![Both agents answered correctly. Weft cited four original messages versus zero, used 55% fewer uncached input tokens, and cost half as much for the answer.](docs/assets/retrieval-benchmark-01.svg)](docs/retrieval-benchmarks.md)
 
-This was one question with one run per setup, not an average. Both could search the same transcripts. Weft used neither semantic search nor links between takeaways, and the comparison excludes the cost of building memory. [Read the setup, results, and limitations.](docs/retrieval-benchmarks.md)
+This was one question with one run per setup, not an average. Both could search the same transcripts. Weft used neither semantic search nor links between takeaways, and the comparison excludes the cost of building memory. [Read the setup, results, and limitations.](docs/retrieval-benchmarks.md) To run your own on-demand comparison, use the [isolated Pi benchmark harness](benchmarks/isolated/README.md).
 
 ## Get started
 
