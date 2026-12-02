@@ -2,6 +2,27 @@
 
 Weft is local project memory for coding agents. Its import pipeline and graph are independent of the harness that produced a session. The current source readers turn Pi sessions and local OpenCode exports into takeaways linked to their source messages. Inspect the shared graph in a browser or query it from [Pi](#query-memory-from-pi) or [OpenCode](#query-memory-from-opencode).
 
+## Example: which answer belongs in the help page?
+
+You're updating the help page for Juniper, a fictional app. **How long can someone leave a draft unfinished?** In Monday’s session, you find this message:
+
+> “My launch notes say unfinished drafts expire after 7 days.”
+
+Would you publish **7 days**?
+
+<details>
+<summary>See what changed in Tuesday’s session</summary>
+
+**30 days.** Weft keeps Tuesday’s takeaway as a correction to Monday’s, rather than silently replacing the old answer. Follow Tuesday’s citation and you can see why:
+
+> “I checked the shipped release 1 configuration: draft retention was 30 days. My earlier note was wrong.”
+
+Now you can write **30 days for release 1** and show where that number came from. Monday’s citation is still there if someone asks why the old help page said seven.
+
+</details>
+
+This is an illustrative example with synthetic messages, not a live model response. [Get started with your own project](#get-started).
+
 | Operation                                         | What leaves your machine?                                                                                                                                                                                        |
 | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Offline import or graph inspection in the browser | Nothing. The importer and inspector operate locally.                                                                                                                                                             |
