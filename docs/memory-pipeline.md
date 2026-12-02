@@ -24,9 +24,10 @@ flowchart TD
     A["Select a session and freeze one branch"] --> B["Prepare and review the transcript"]
     B --> C["Extract takeaways with entry IDs"]
     C --> D["Classify each takeaway"]
-    D --> V["Embed each takeaway text"]
-    V --> E["Nominate by cosine, then judge using cited entries"]
-    E --> G["Import takeaways, citations and supported links"]
+    D --> V["Embed exact takeaway text (OpenAI)"]
+    V --> N["Shortlist cross-session pairs by cosine (local)"]
+    N --> E["Judge claims against cited evidence (Luna)"]
+    E --> G["Review and import takeaways, citations and supported links (local)"]
     E -. optional separate step .-> F["Write a session passage"]
     F --> G
     G --> H["Local LadybugDB"]
@@ -36,9 +37,19 @@ A **takeaway** is a claim worth remembering, with pointers to the entries it cam
 
 New extractions also carry `entities` (the specific things a claim refers to) and `openQuestions` (questions still unresolved at session end). Sol writes both in the extraction call; empty lists are valid. The lists stay on the takeaway in the local JSON through classification and consolidation. Older files may lack them. In v4 they are string-list properties on `Takeaway`, not separate graph nodes, and the judge reads them as context, not proof. They do not filter the comparison pool.
 
-**Sol-first backfill does not require consolidation.** If you choose to write session passages separately, judge the links first. Within the batch, each takeaway nominates up to three takeaways from other sessions by meaning alone (cosine similarity). Dates do not remove candidates. Luna judges each unique pair once using the cited evidence. A later takeaway can answer, correct, or add detail to an earlier one. Sharing a topic is not enough. If no link is supported, we write no edge; that means the judge found no supported relationship, not that none exists.
+### How similar takeaways become linked
 
-An optional **consolidation** is one short passage about the session. Its writer receives the classified takeaways plus supported outgoing links to strictly earlier takeaways (only for this optional historical passage). This lets a later passage explain what changed _without rewriting an earlier session with knowledge from the future_. With no links, the writer still produces a passage.
+**Similarity decides what to compare; the cited evidence decides what to link.** An embedding represents the meaning of a takeaway’s text as a vector (a list of numbers). Weft compares vectors **locally**, using cosine similarity to decide which pairs to put on the judge’s desk. Luna reads the two claims and the entries they cite, not their cosine scores. A shared topic earns a look, not an edge. Import is a separate local command: it saves the takeaways and citations, plus only the supported links. No link does not prove that no relationship exists.
+
+| Comparison                                                   | What it looks at                                                                                          | What comes out                                                                     |
+| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Within one batch                                             | Up to three closest matches per takeaway from other sessions in the batch; dates do not filter candidates | Each unique pair goes to Luna; direction comes from evidence, not nomination order |
+| [Against an earlier import](#link-against-an-earlier-import) | Up to three matches per new takeaway from imported sessions, with strictly separated citation windows     | A separate packet to review before Luna sees the older evidence                    |
+| Question search                                              | The question’s vector versus stored takeaway vectors in the selected project                              | Read-only ranked starting points; no relationship judging or graph writes          |
+
+**Sol-first backfill does not require consolidation.** If you choose to write session passages separately, judge the links first.
+
+An optional **consolidation** is one short passage about the session. For automatically nominated pairs, its writer receives the classified takeaways plus supported outgoing links to strictly earlier cited evidence. Explicit diagnostic cases supply their own ordering; verify that order before using them in a historical passage. This lets a later passage explain what changed _without rewriting an earlier session with knowledge from the future_. With no links, the writer still produces a passage.
 
 For the separate **turn-by-turn candidate experiment**, see [Does the turn contain a memory?](memory-decisions.md). It replays reviewed evidence without importing or changing this graph.
 
@@ -48,7 +59,7 @@ For Pi, each block keeps its entry ID and an `origin`: `inherited` for an identi
 
 ## Import a local OpenCode export
 
-Import is offline: Weft calls the installed `opencode` CLI; it does not read the OpenCode database directly or capture sessions as they happen. To read the resulting memory in a session, use the separate [read-only OpenCode plugin](../README.md#query-memory-from-opencode).
+Export and preparation are local: Weft calls the installed `opencode` CLI; it does not read the OpenCode database directly or capture sessions as they happen. Approved model processing is separate. To read the resulting memory in a session, use the separate [read-only OpenCode plugin](../README.md#query-memory-from-opencode).
 
 ### Export multiple sessions at once
 
@@ -115,11 +126,11 @@ Inspect `$run/<sessionId>/takeaways.json` (Sol’s claims), `classified.json` (L
 
 Sol reads the reviewed session **without Luna message annotations** and writes zero to three cited takeaways. Luna labels those takeaways. Weft embeds the exact takeaway texts, nominates pairs locally, then Luna evaluates them using the claims and their original cited evidence. This path doesn't spend another Sol call writing a passage. Embedding the takeaway text with `text-embedding-3-small` is part of this approved pipeline even when semantic query mode is off. It doesn't merge nodes, promote live drafts, or touch the repo database unless explicitly imported there.
 
-For each pair, the question is: **What relationship do the citations support, if any, and in which direction?** Input order does not imply chronology. A restatement of the same claim with no substantive addition is `REPEATS`; a distinct occurrence is not automatically a repeat. A proposal to change a policy does not supersede it. When the evidence supports no relationship, keep the classifier verdict in the run but add no edge. A single session therefore yields no cross-session links.
+For each pair, the question is: **What relationship do the citations support, if any, and in which direction?** Input order does not imply chronology. A restatement of the same claim with no substantive addition is `REPEATS`; a distinct occurrence is not automatically a repeat. A proposal to change a policy does not supersede it. Luna judges the relationship and its orientation separately. For directional kinds, an undetermined direction means no edge. `REPEATS` and `CONFLICTS_WITH` are symmetric; their stored arrows need not indicate chronology. A single session has no within-batch pairs, but can still link against earlier imports.
 
 ```cypher
-MATCH (later:Takeaway)-[r:REPEATS]->(earlier:Takeaway)
-RETURN later.text, earlier.text, r.probabilities
+MATCH (a:Takeaway)-[r:REPEATS]->(b:Takeaway)
+RETURN a.text, b.text, r.probabilities
 ```
 
 Schema v9 preserves the model's option probabilities as JSON on new supported links; historical links without distributions keep null. Use a fresh database for each independent judging experiment. To preserve a v8 database for continued use, explicitly upgrade a backup with `--upgrade-v8`; an upgrade does not rerun the judge. Scores are judgments about the relationship, not probabilities that a claim is true.
@@ -130,15 +141,23 @@ Schema v9 preserves the model's option probabilities as JSON on new supported li
 
 ### Link against an earlier import
 
-For an incremental import, add `--link-against "$db"` to the approved backfill command, pointing at the database that already holds earlier imported sessions. Weft uses the new takeaway’s embedding to shortlist up to three takeaways in the same project with non-overlapping citation windows. This comparison is local. Cosine similarity nominates pairs; it never writes an edge.
+For an incremental import, add `--link-against "$db"` to the approved backfill command. Weft reads that existing database locally. A scratch database imported with an explicit path or `WEFT_DB_PATH` normally uses the manifest checkout path as the project key. For the default repository database, Weft recognizes the file by its resolved path and looks up the Git common-directory project key instead. When importing the run, keep the original path convention: omit the explicit path and unset `WEFT_DB_PATH` for a repository database originally populated by default.
 
-Inspect the run’s private `cross-link-candidates.json` before sending any earlier evidence to Luna. If you approve that exact packet, run `node --env-file-if-exists=.env scripts/judge-cross-links.mjs "$run" --approve`. Review `cross-links.json`, then import the run into the same database. Import checks the claims, citations and chronology again. `no_supported_link` writes no edge. Empty shortlists are valid: overlapping citation windows, for example, cannot establish a later-to-earlier relationship.
+Weft locally shortlists up to three already imported takeaways per new takeaway, excluding sessions in the current batch and pairs whose citation windows overlap or touch. Incremental links are evaluated in later-to-earlier order by cited time; a newly imported session can be the earlier endpoint. Check `cross-link-candidates.json`. If it contains candidates, review the exact claims and cited evidence before running `node --env-file-if-exists=.env scripts/judge-cross-links.mjs "$run" --approve`. Review `cross-links.json` before importing into the same database. If the candidate list is empty, backfill already writes an empty verdict file: skip the judging command and import directly. Import rechecks the claims, citations and chronology; `no_supported_link` writes no edge. After reviewing the run, choose **one** import command from the Weft checkout:
+
+```sh
+# Initialized repository memory: the manifest identifies the repository.
+(unset WEFT_DB_PATH WEFT_PROJECT; node scripts/import-session-graph.mjs "$run")
+
+# OR a scratch database originally imported by explicit path:
+node scripts/import-session-graph.mjs "$run" "$db"
+```
 
 ## Run the stages
 
 These are individual scripts, not one automatic job. From the repo root, use Node 24+, `pnpm install --frozen-lockfile`, and `fzf` for the picker. Keep inputs and outputs under the Git-ignored `.local/` directory. **Selecting is not permission to upload:** review the prepared text and obtain approval before the model steps, which send data to OpenAI and require `OPENAI_API_KEY`.
 
-1. **Select:** `pnpm run sessions /absolute/path/to/project` saves `.local/selected-sessions.json`.
+1. **Select:** `pnpm run sessions /absolute/path/to/project` saves `.local/selected-sessions.json` when you accept a selection. Escape or no match leaves any existing file untouched; check that this invocation saved a new selection before copying it.
 2. **Prepare locally:** create a batch directory under `.local/` and copy the selection into `manifest.json` there. For each selected session run `node scripts/prepare-transcript.mjs "$session_file" > "$transcript"`. In the manifest retain `project`, `sessionId` and the original `path`, and add `transcript` to each session (path relative to the manifest). Use the session ID from the source header. Review before proceeding.
 3. **Extract and classify** each approved transcript. In the commands below, `$run` is a new run directory directly under the batch directory; `$id` is the session ID, and `$transcript` is the path to its reviewed file (the name must end in `.transcript.json`).
 
@@ -173,13 +192,13 @@ These are individual scripts, not one automatic job. From the repo root, use Nod
    node scripts/consolidate-takeaways.mjs "$run" "$id" > "$run/$id/result.json"
    ```
 
-7. **Import locally** after every session has a result and every takeaway has its matching embedding. Stop the capture server first. This step makes no model calls.
+7. **Import locally** after every session has a result and every takeaway has its matching embedding. Stop other writers first, including any capture server. This step makes no model calls.
 
    ```sh
    node scripts/import-session-graph.mjs "$run" # initialized Git repository of manifest.project
    ```
 
-**Adding entry order to a v4 database?** With all database users stopped, copy the v4 file to a new path and run the same import against that copy with `--upgrade-v4` appended. This upgrades to the current schema without changing existing takeaways. For a schema-v5 copy, use `--upgrade-v5` instead. Schema v6 adds `SUPERSEDES` and `CONFLICTS_WITH`; upgrading does not rerun the judge. Reimport each matching run with its original Pi session files to backfill order; sessions not reimported and live-capture-only entries have no links.
+**Migrating an older database?** Stop database users and make a backup first. For a repository database on v7 or v8, run `node /absolute/path/to/weft/scripts/weft.mjs init --upgrade-v8` from that repository (substitute `--upgrade-v7` for v7). To upgrade a copy while importing, run `node scripts/import-session-graph.mjs "$run" "$copy" --upgrade-v8` from the Weft checkout. The importer requires the explicit database argument before the flag and accepts the matching flag from `--upgrade-v4` through `--upgrade-v8`. An explicit path uses the manifest checkout as the project key, so prefer `init` for v7/v8 databases originally populated at the repository default. An upgrade does not rerun the judge. To populate missing `PREVIOUS` edges, reimport matching reviewed runs with their retained source files; migration alone cannot reconstruct entry order.
 
 **Which passage is stored?** Read `Session.passage` from the database, not the newest JSON on disk. In a manually consolidated run, `result.json` contains the post-link passage. In a Sol-first run without consolidation, `Session.passage` is empty. Our first experiment also kept an original result and a later revision: when the run contains one `after-links-*` directory, the importer uses its `<sessionId>.json` passages instead. Reimport to refresh them. Multiple revision directories are rejected rather than guessed.
 
@@ -195,11 +214,11 @@ flowchart TD
     T -->|CITES| E["Entry: reviewed historical source"]
     S -->|HAS_ENTRY| E
     E -->|PREVIOUS| B["Previous reviewed entry on the same branch"]
-    T -->|ANSWERS / CORRECTS / ADDS_DETAIL / SUPERSEDES / CONFLICTS_WITH / REPEATS| P["Earlier takeaway"]
+    T -->|ANSWERS / CORRECTS / ADDS_DETAIL / SUPERSEDES / CONFLICTS_WITH / REPEATS| P["Related takeaway in another session"]
 ```
 
-For a broad handoff, start with the passage if present; otherwise inspect the session’s takeaways. For a specific question, search the takeaways directly. In either case, follow `CITES` and **read the entry text before citing it**. Two takeaways pointing to the same entry are one source, not two witnesses. An assistant saying “the worktree was clean” supports _the handoff reported a clean worktree_, not _the worktree is clean today_.
+For a broad handoff, start with the passage if present; otherwise inspect the session’s takeaways. For a specific question, search the takeaways directly. If semantic search is available, it embeds the question using OpenAI and ranks stored project takeaways locally; it neither calls the link judge nor changes the graph. In either case, follow `CITES` and **read the entry text before citing it**. Two takeaways pointing to the same entry are one source, not two witnesses. An assistant saying “the worktree was clean” supports _the handoff reported a clean worktree_, not _the worktree is clean today_.
 
-In v5, follow an outgoing `PREVIOUS` edge for the entry before a citation and an incoming one for the entry after it. These are neighbors on the reviewed timeline, not necessarily consecutive raw records. Treat neighbors as context, not as entries the takeaway originally cited.
+Follow an outgoing `PREVIOUS` edge for the entry before a citation and an incoming one for the entry after it. These are neighbors on the reviewed timeline, not necessarily consecutive raw records. Treat neighbors as context, not as entries the takeaway originally cited.
 
 **What we observed:** in one fresh session with no Git access, Pi read the bundled [memory skill](../extensions/skills/weft-memory/SKILL.md), wrote its own read-only Cypher, found the worktree and last reported commit, and opened the cited entry before answering. That demonstrates the path works in one real case, not that recall is reliable across projects. See [Query memory from Pi](../README.md#query-memory-from-pi) to try it.

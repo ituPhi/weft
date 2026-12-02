@@ -36,7 +36,7 @@ pnpm run build
 pnpm run weft init
 ```
 
-This creates an empty database for the current Git repo. To populate it, follow the [memory pipeline guide](docs/memory-pipeline.md): select and review Pi sessions or [local OpenCode exports](docs/memory-pipeline.md#import-a-local-opencode-export), let Sol write cited takeaways and Luna classify and compare them, then import the graph. Takeaways are useful even if no pair qualifies for a link. After import, [browse the evidence in your browser](#inspect-memory-in-a-browser) or query it from [Pi](#query-memory-from-pi) or [OpenCode](#query-memory-from-opencode). None of these require the capture server.
+This creates an empty database for the current Git repo. To populate it, follow the [memory pipeline guide](docs/memory-pipeline.md): select and review Pi sessions or [local OpenCode exports](docs/memory-pipeline.md#import-a-local-opencode-export), generate cited takeaways, then import the graph. To see [how similar takeaways become linked](docs/memory-pipeline.md#how-similar-takeaways-become-linked), follow a takeaway from its embedding through local similarity ranking to the evidence check. Takeaways are useful even if no pair qualifies for a link. After import, [browse the evidence in your browser](#inspect-memory-in-a-browser) or query it from [Pi](#query-memory-from-pi) or [OpenCode](#query-memory-from-opencode). None of these require the capture server.
 
 The database stays local. The pipeline’s model steps send reviewed text to OpenAI only after approval; inspecting the graph and following citations do not. Keep exports, transcripts, and run outputs private under Git-ignored `.local/` directories; set `umask 077` before creating them.
 

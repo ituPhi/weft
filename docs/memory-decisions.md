@@ -31,7 +31,7 @@ Use a different review file and run directory for each variant. Resuming a match
 
 In a local dry run, the 99-turn Ketzai review yielded 560 text-bearing source messages to classify. The 13-line user requirement in turn 52 reached the classifier as **one** target; selecting it returned all 13 reviewed lines unchanged with one source ID. No external requests were made in this check. This verifies what Luna gets to judge, not how many messages it would select.
 
-For **live capture**, the same classifier now has a separate [live finding graph and draft worker](live-findings.md). The replay commands on this page still write local experiment records only.
+The separate [experimental live finding worker](live-findings.md) uses entry signals, not the Propose/Wait/Skip router. Keep capture off for replay. Both replay modes write local experiment records only.
 
 ## Experiment: what does this entry (or pair) establish?
 
@@ -41,7 +41,7 @@ For **live capture**, the same classifier now has a separate [live finding graph
 node --env-file-if-exists=.env scripts/replay-memory-decisions.mjs signals "$work/labeled.review.json" "$work/signal-run" --approve
 ```
 
-Read the turn records in a fresh local run directory. Standalone scores ask whether a message establishes a decision, constraint, observed result, or open question. Paired scores ask what two messages establish **together**. A directed `RELATED_TO` points from the later entry to the earlier one; its relation explains how (answers, clarifies, corrects, or confirms). No supported relation means no edge. An absent comparison means the pair was not tested, not that Luna rejected it. The nearby-entry window is a cost limit, not evidence.
+Read the turn records in a fresh local run directory. Standalone scores ask whether a message establishes a decision, constraint, observed result, or open question. Paired scores ask what two messages establish **together**. A supported pair in the replay records points from the later entry to the earlier one; its relation explains how (answers, clarifies, corrects, or confirms). Replay does not write graph edges; the separate live worker can store this as `RELATED_TO`. An absent comparison means the pair was not tested, not that Luna rejected it. The nearby-entry window is a cost limit, not evidence.
 
 The recorded probabilities describe Luna’s choices, not truth scores. There is no automatic promotion, graph import, probability threshold, or call to Sol. This mode asks more questions than `run`; start with a small reviewed input.
 

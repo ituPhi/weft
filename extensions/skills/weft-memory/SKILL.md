@@ -10,7 +10,7 @@ To inspect the graph, pass one read-only `MATCH` statement in the `cypher` field
 
 ## Find a starting point by meaning
 
-Check whether semantic search is enabled for this session. When enabled, start natural-language memory questions with semantic search before broadening to a scan. For exact names, IDs, or error codes, use a targeted Cypher lookup too; combine useful hits by takeaway ID before reading citations. When disabled, use local Cypher and evidence lookup. For semantic search, call `weft_query({query: "Did anonymous users lose their work?"})` to search takeaway text in the current project. This sends the question to OpenAI. Choose one mode per call. Results include up to five hits and project coverage (`indexed` / `total`). If coverage is incomplete or semantic search is disabled, use local Cypher. Similarity is not evidence: follow the hit's takeaway ID to its cited entries before answering.
+Check whether semantic search is enabled for this session. When enabled, start natural-language memory questions with semantic search before broadening to a scan. For exact names, IDs, or error codes, use a targeted Cypher lookup too; combine useful hits by takeaway ID before reading citations. When disabled, use local Cypher and evidence lookup. For semantic search, call `weft_query({query: "Did anonymous users lose their work?"})` to search takeaway text in the current project. If the project has searchable embeddings, this sends the question to OpenAI; zero indexed takeaways returns an empty result locally. Choose one mode per call. Results include up to five hits and project coverage (`indexed` / `total`). If coverage is incomplete or semantic search is disabled, use local Cypher. Similarity is not evidence: follow the hit's takeaway ID to its cited entries before answering.
 
 After semantic search, fetch evidence for the relevant **returned IDs**, not arbitrary citations. Call `weft_query({evidenceFor: [hit.takeawayId]})` with one to five chosen IDs. This local read returns only citations in the current project. Each row includes the session ID, entry ID, role, excerpt and `excerptTruncated`; the outer `truncated` flag means more rows existed. If an excerpt ends before the supporting detail, read that specific entry with Cypher.
 
@@ -26,12 +26,7 @@ If a promising takeaway has no useful recorded link, try one more semantic searc
 
 ## Open the source before citing it
 
-```cypher
-MATCH (s:Session)-[:HAS_TAKEAWAY]->(t:Takeaway)-[:CITES]->(e:Entry)
-WHERE contains(lower(t.text), 'worktree')
-RETURN s.id, t.text, e.entryId, e.role, left(e.text, 600) AS excerpt
-LIMIT 8
-```
+Use `weft_query({evidenceFor: [hit.takeawayId]})` with an actual ID returned by the search. This follows the selected takeaway’s citations **within the current project**. Raw Cypher does not automatically add that project filter: a broad text match with `LIMIT` can return another project’s evidence from a shared database.
 
 Inspect the excerpt. If it ends before the supporting detail, fetch that entry's full `e.text` by session and entry ID. An ID alone or empty excerpt does not support a citation. If no accessible source supports the claim, say so. A user request shows intent; an assistant saying a test passed shows a _reported_ result. Omitted tool output cannot verify it independently. Give the answer first, then cite the session and entry you actually read. Describe past state as past unless separately verified today.
 
@@ -41,4 +36,4 @@ In v5, `(later:Entry)-[:PREVIOUS]->(earlier:Entry)` links neighboring reviewed e
 
 ## Follow a change across sessions
 
-Edges point **later takeaway → earlier takeaway**: `ANSWERS` resolves an earlier open question; `CORRECTS` disputes an earlier claim; `ADDS_DETAIL` contributes concrete information. In schema v6, `SUPERSEDES` records an adopted replacement; `CONFLICTS_WITH` flags incompatible accounts without choosing a winner (inspect both directions). In schema v9, `REPEATS` marks a restatement without merging the takeaways. Inspect both takeaways and their cited entries before explaining the change. A missing edge means no recorded link, not proof that nothing happened later.
+Follow what the edge means, not just the order of the sessions. `ANSWERS` points from an answer to its question; `CORRECTS` from a correction to the claim it disputes; `ADDS_DETAIL` from the extra detail to the claim it expands; `SUPERSEDES` from an adopted replacement to what it replaces. For `CONFLICTS_WITH` and `REPEATS`, check both incoming and outgoing edges: their stored direction does not establish chronology or choose a winner. Inspect both takeaways and their cited entries before explaining the change. A missing edge means no recorded link, not proof that nothing happened later.

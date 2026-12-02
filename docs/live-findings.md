@@ -16,10 +16,10 @@ Build Weft with `pnpm run build`. Run these commands from the Git repository who
 
 ```sh
 node "$WEFT/scripts/weft.mjs" init
-WEFT_LIVE_CAPTURE=1 pi --no-extensions -e "$WEFT/extensions/weft-mem.ts"
+env -u WEFT_CAPTURE -u WEFT_DB_PATH WEFT_LIVE_CAPTURE=1 pi --no-extensions -e "$WEFT/extensions/weft-mem.ts"
 ```
 
-The worker expects schema v9. For v7 or v8, stop writers, back up the database, and explicitly use `init --upgrade-v7` or `init --upgrade-v8` to match its current version. Capture in a persistent Pi session; query-only `WEFT_CAPTURE=0` disables capture. Using the live inbox does not implicitly approve uploads. The inbox lives in the repository's common Git directory, so linked worktrees share it. Each packet contains the completed turn and at most two earlier turns on the same branch. The inbox currently keeps the first completion for a given session and user entry; regenerating a reply to that same user entry does not replace it. Queuing is best-effort if Pi exits immediately. Treat its files as private: pattern redaction is not a privacy guarantee. Preview the current turn **and** its earlier context before approving.
+The worker expects schema v9. For v7 or v8, stop writers, back up the database, and explicitly use `init --upgrade-v7` or `init --upgrade-v8` to match its current version. Capture in a persistent Pi session. `WEFT_CAPTURE=0` takes precedence over `WEFT_LIVE_CAPTURE=1`, and a `WEFT_DB_PATH` override also prevents live inbox capture. Unsetting only `WEFT_LIVE_CAPTURE` is not a safe way to turn capture off: without `WEFT_CAPTURE=0`, the extension can fall back to legacy capture. Using the live inbox does not implicitly approve uploads. The inbox lives in the repository's common Git directory, so linked worktrees share it. Each packet contains the completed turn and at most two earlier turns on the same branch. The inbox currently keeps the first completion for a given session and user entry; regenerating a reply to that same user entry does not replace it. Queuing is best-effort if Pi exits immediately. Treat its files as private: pattern redaction is not a privacy guarantee. Preview the current turn **and** its earlier context before approving.
 
 ```sh
 inbox="$(git rev-parse --path-format=absolute --git-common-dir)/weft/inbox"

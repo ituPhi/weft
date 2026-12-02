@@ -46,7 +46,7 @@ run="$batch/run-01"
 node --env-file-if-exists=.env scripts/backfill-takeaways.mjs "$batch/manifest.json" "$run" --approve
 ```
 
-Show where to inspect `$run/<sessionId>/classified.json` and `$run/relationships.json`. Check the actual count, scope, and evidence IDs; don't promise three takeaways. If there are none, say so. Don't silently retry a paid call.
+Show where to inspect `$run/<sessionId>/classified.json` and `$run/relationships.json`. Check the actual count, scope, and evidence IDs; don't promise three takeaways. If there are none, say so. On this single-session import, an empty list of cross-session links is expected: takeaway texts are embedded, but there is no second session in the batch to compare. See [how similar takeaways become linked](memory-pipeline.md#how-similar-takeaways-become-linked) for the comparison and evidence check. Don't silently retry a paid call.
 
 Confirm the destination: the initialized target repository's shared database, or a **new scratch database** for a trial. Stop any active writer first. For normal repo import, **omit the DB argument** so Weft uses the manifest project and its canonical Git identity:
 
