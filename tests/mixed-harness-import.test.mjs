@@ -140,9 +140,16 @@ async function fixture(t) {
     import { appendFileSync } from 'node:fs';
     globalThis.fetch = async (url, options) => {
       const { model, input, questions } = JSON.parse(options.body);
-      const stage = !questions ? 'extract' : questions[0].name === 'relation' ? 'relate' : 'classify';
+      const stage = url === 'https://api.openai.com/v1/embeddings' ? 'embed' : !questions ? 'extract' : questions[0].name === 'relation' ? 'relate' : 'classify';
       appendFileSync(process.env.CALL_LOG, stage + '\\n');
       assert.ok(!options.body.includes(${JSON.stringify(privateText)}), 'raw private data in provider request');
+      if (stage === 'embed') {
+        assert.equal(model, 'text-embedding-3-small');
+        assert.ok(Array.isArray(input));
+        assert.equal(input.length, 1);
+        assert.ok([${JSON.stringify(question)}, ${JSON.stringify(answer)}].includes(input[0]));
+        return Response.json({ model, data: [{ index: 0, embedding: [1, ...Array(1535).fill(0)] }] });
+      }
       const data = JSON.parse(input);
       if (stage === 'extract') {
         assert.equal(url, 'https://api.openai.com/v1/responses');
@@ -229,7 +236,7 @@ test("reviewed Pi and OpenCode evidence uses one offline pipeline and graph", as
   }
   assert.equal(
     await readFile(log, "utf8"),
-    "extract\nextract\nclassify\nclassify\nrelate\n",
+    "extract\nextract\nclassify\nembed\nclassify\nembed\nrelate\n",
   );
   const db = new Database(dbPath, 0, true, true);
   const conn = new Connection(db);

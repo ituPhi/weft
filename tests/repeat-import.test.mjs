@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -46,6 +47,17 @@ test("a repeated takeaway keeps both sources, the later-to-earlier edge and its 
           scope: "project",
           scores: { event: 0, fact: 1, howTo: 0, preference: 0 },
           evidence: ["entry"],
+        },
+      ],
+    });
+    await json(join(run, id, "embeddings.json"), {
+      embeddings: [
+        {
+          embedding: [1, ...Array(1535).fill(0)],
+          embeddingModel: "text-embedding-3-small",
+          embeddingTextHash: createHash("sha256")
+            .update(text, "utf8")
+            .digest("hex"),
         },
       ],
     });

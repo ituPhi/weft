@@ -3,6 +3,11 @@
 set -euo pipefail
 umask 077
 root=$PWD
+if [[ ${1:-} != --approve-embeddings ]]; then
+  echo "Usage: $0 --approve-embeddings [form-recovery-v6|draft-expiry-v7] (uploads generated takeaway texts for embedding)" >&2
+  exit 1
+fi
+shift
 experiment=${1:-form-recovery-v6}
 case $experiment in
   form-recovery-v6|draft-expiry-v7) ;;
@@ -53,5 +58,6 @@ done
 model_step test-session-relationships "$run"
 for id in "${ids[@]}"; do model_step consolidate-takeaways "$run" "$id" > "$run/$id/result.json"; done
 pnpm run build
+model_step embed-run-takeaways "$run" --approve
 node scripts/import-session-graph.mjs "$run" "$db"
 node "tests/$experiment/verify.mjs" "$db" "$base/manifest.json"

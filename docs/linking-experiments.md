@@ -60,7 +60,7 @@ Both predeclared checks passed. This is one run, not a reliability estimate. To 
 
 ```sh
 # New run (requires unused output paths and live model access)
-bash tests/form-recovery-v6/run.sh draft-expiry-v7
+bash tests/form-recovery-v6/run.sh --approve-embeddings draft-expiry-v7
 # Verify saved database and citations without model calls
 node tests/draft-expiry-v7/verify.mjs .local/weft-v7.lbdb .local/draft-expiry-v7/manifest.json
 ```
@@ -76,7 +76,7 @@ Two independent synthetic batches each had five earlier sessions competing for t
 
 Read-only queries on both v8 databases confirmed B and F cite the intended source records. Extraction explicitly converted 720 hours to 30 days in both cases. The positive pair therefore reached the judge with the numerical discrepancy intact. The judge reports a label, not a rationale: possible ambiguity between guest and anonymous accounts, or between an FAQ statement and observed behavior, is not a confirmed explanation. One matched pair does not establish general accuracy.
 
-Replay with `python3 tests/scope-v8/run.py` from the repository root (live model calls, requires unused `.local/scope-v8/`). The separate schema-v5 databases are `.local/scope-v8/{guest,member}/weft-v8.lbdb`.
+To replay, use `python3 tests/scope-v8/run.py --approve-embeddings` from the repository root only after approving live calls, including embedding generated takeaway text. Requires unused `.local/scope-v8/`. The separate schema-v5 databases are `.local/scope-v8/{guest,member}/weft-v8.lbdb`.
 
 ### Judge-only control: same user wording
 

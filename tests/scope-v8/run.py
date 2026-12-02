@@ -1,9 +1,14 @@
-"""Run from repo root. Synthetic data only. Requires model access and a fresh output dir.
+"""Run from repo root with --approve-embeddings to upload the generated takeaway texts.
+Synthetic data only. Requires model access and a fresh output dir.
 Predictions fixed before running: F CORRECTS B in guest; no F->B edge in member.
 """
 import json
 import subprocess
+import sys
 from pathlib import Path
+
+if sys.argv[1:] != ['--approve-embeddings']:
+    sys.exit('Usage: python3 tests/scope-v8/run.py --approve-embeddings (uploads generated takeaway texts for embedding)')
 
 base = Path('.local/scope-v8').resolve()
 base.mkdir(mode=0o700, exist_ok=False)
@@ -53,4 +58,5 @@ for case, kind in [('guest', 'anonymous'), ('member', 'authenticated')]:
     for s in sessions:
         sid = s['sessionId']
         step('consolidate-takeaways', [run, sid], run/sid/'result.json')
+    step('embed-run-takeaways', [run, '--approve'])
     step('import-session-graph', [run, batch/'weft-v8.lbdb'])

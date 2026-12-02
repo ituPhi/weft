@@ -92,7 +92,7 @@ Biome respects `.gitignore`, so generated output and local data stay untouched.
 
 ## Import a processed run
 
-Stop the server, build with `pnpm run build`, then run `node scripts/import-session-graph.mjs <run-directory>`. The importer reads the parent manifest, reviewed transcripts, original session metadata, per-session `result.json`, and `relationships.json`. If the run has one `after-links-*` directory, its per-session passages take precedence; multiple revision directories are rejected rather than guessed. Reimporting refreshes those passages without duplicating takeaways or citations. The batch writes in one transaction. Open the database read-only and try:
+Stop the server, build with `pnpm run build`, then run `node scripts/import-session-graph.mjs <run-directory>`. The importer reads the parent manifest, reviewed transcripts, original session metadata, per-session `result.json` plus `embeddings.json` for nonempty results, and `relationships.json`. If the run has one `after-links-*` directory, its per-session passages take precedence; multiple revision directories are rejected rather than guessed. Reimporting refreshes those passages without duplicating takeaways or citations. The batch writes in one transaction. Open the database read-only and try:
 
 ```cypher
 MATCH (s:Session)-[:HAS_TAKEAWAY]->(t:Takeaway)-[:CITES]->(e:Entry)
@@ -129,9 +129,9 @@ The extension also loads the Weft memory skill. `weft_query` is a Pi tool used t
 
 ## Optional semantic search
 
-Build with `pnpm run build` first. Index explicitly approved takeaway IDs in a current-schema database. Indexing sends their text to OpenAI; normal import, capture and Cypher queries do not generate embeddings. With `OPENAI_API_KEY` available, set `WEFT_SEMANTIC_SEARCH=1` when launching Pi to enable `weft_query({query: "Did anonymous users lose their work?"})`. No change to the Pi tool allowlist is needed. This mode sends the search question to OpenAI; Weft does not persist it. Pi session logging is separate.
+**Embedding new takeaways is required; embedding a search question is optional.** Approved backfill sends each generated takeaway’s text (not its citations or transcript) to OpenAI `text-embedding-3-small` before import. The offline importer rejects a batch if any takeaway lacks a valid 1,536-dimensional embedding matching its text. There is no automatic upload or rewrite of existing databases. With `OPENAI_API_KEY` available, set `WEFT_SEMANTIC_SEARCH=1` when launching Pi to enable `weft_query({query: "Did anonymous users lose their work?"})`. No change to the Pi tool allowlist is needed. This mode sends the search question to OpenAI; Weft does not persist it. Pi session logging is separate.
 
-To index, put only the approved IDs in a JSON array (for example `["demo/takeaway-1"]`), then run:
+To repair an older database containing unembedded takeaways, put only the approved IDs in a JSON array (for example `["demo/takeaway-1"]`), then run:
 
 ```sh
 node --env-file-if-exists=.env scripts/index-takeaways.mjs .local/approved-ids.json

@@ -1,4 +1,5 @@
 """Exhaustive judge -> scratch import with fixed synthetic takeaways. Run from repo root."""
+import hashlib
 import json
 import subprocess
 from pathlib import Path
@@ -30,6 +31,12 @@ for i,(sid,text) in enumerate(texts.items(),1):
     claim = dict(text=text,evidence=['turn'],entities=['Juniper'],openQuestions=[],scope='project',scores=dict(event=0,fact=1,howTo=0,preference=0))
     for name in ('classified','result'):
         (folder/f'{name}.json').write_text(json.dumps(dict(takeaways=[claim])))
+    embedding = dict(
+        embedding=[1] + [0] * 1535,
+        embeddingModel='text-embedding-3-small',
+        embeddingTextHash=hashlib.sha256(text.encode('utf-8')).hexdigest(),
+    )
+    (folder/'embeddings.json').write_text(json.dumps(dict(embeddings=[embedding])))
 (base/'manifest.json').write_text(json.dumps(dict(project=project,sessions=sessions)))
 for script,args in [('test-session-relationships',[]),('import-session-graph',[base/'test.lbdb'])]:
     subprocess.run(['node','--env-file-if-exists=.env',f'scripts/{script}.mjs',run,*args],check=True)

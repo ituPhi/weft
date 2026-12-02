@@ -4,6 +4,11 @@ import { Connection, Database } from "@ladybugdb/core";
 const model = "text-embedding-3-small";
 const dimensions = 1536;
 type Embed = (texts: string[]) => Promise<number[][]>;
+type TakeawayEmbedding = {
+  embedding: number[];
+  embeddingModel: string;
+  embeddingTextHash: string;
+};
 type Parameters = Record<string, string | string[] | number[]>;
 
 async function withConnection<T>(
@@ -50,8 +55,8 @@ function isVector(value: unknown): value is number[] {
   return (
     Array.isArray(value) &&
     value.length === dimensions &&
-    value.every(
-      (number) => typeof number === "number" && Number.isFinite(number),
+    Array.from(value).every(
+      (number) => Number.isFinite(number) && Math.fround(number) === number,
     ) &&
     value.some((number) => number !== 0)
   );
@@ -59,6 +64,27 @@ function isVector(value: unknown): value is number[] {
 
 function isCurrent(row: Record<string, unknown>, hash: string) {
   return row.model === model && row.hash === hash && isVector(row.embedding);
+}
+
+export function validateTakeawayEmbedding(
+  text: string,
+  record: unknown,
+): TakeawayEmbedding {
+  const candidate = record as Partial<TakeawayEmbedding> | null | undefined;
+  if (
+    candidate?.embeddingModel !== model ||
+    candidate.embeddingTextHash !== hashText(text) ||
+    !isVector(candidate.embedding)
+  ) {
+    throw new Error(
+      "Invalid takeaway embedding: expected a matching model, text hash and nonzero float32 vector.",
+    );
+  }
+  return {
+    embedding: candidate.embedding,
+    embeddingModel: candidate.embeddingModel,
+    embeddingTextHash: candidate.embeddingTextHash,
+  };
 }
 
 async function embedWithOpenAI(input: string[]): Promise<number[][]> {
@@ -79,9 +105,19 @@ async function embedWithOpenAI(input: string[]): Promise<number[][]> {
   });
   if (!response.ok)
     throw new Error(`OpenAI embeddings failed (HTTP ${response.status}).`);
-  const { data } = (await response.json()) as {
+  const result = await response.json();
+  if (result?.model !== model) {
+    throw new Error("OpenAI returned an unexpected embedding model.");
+  }
+  const { data } = result as {
     data: { index: number; embedding: number[] }[];
   };
+  if (
+    !Array.isArray(data) ||
+    data.some((item) => !Number.isInteger(item?.index))
+  ) {
+    throw new Error("OpenAI returned unexpected embedding indices.");
+  }
   const ordered = data.toSorted((a, b) => a.index - b.index);
   if (ordered.some((item, index) => item.index !== index)) {
     throw new Error("OpenAI returned unexpected embedding indices.");
@@ -90,13 +126,29 @@ async function embedWithOpenAI(input: string[]): Promise<number[][]> {
 }
 
 async function generate(embed: Embed, texts: string[]) {
-  const vectors = (await embed(texts)).map((vector) => vector.map(Math.fround));
+  const vectors = (await embed(texts)).map((vector) =>
+    Array.isArray(vector)
+      ? Array.from(vector, (value) =>
+          Number.isFinite(value) ? Math.fround(value) : NaN,
+        )
+      : undefined,
+  );
   if (vectors.length !== texts.length || !vectors.every(isVector)) {
     throw new Error(
       `Expected one nonzero, finite ${dimensions}-component embedding per input.`,
     );
   }
-  return vectors;
+  return vectors as number[][];
+}
+
+export async function generateTakeawayEmbeddings(texts: string[]) {
+  if (!texts.length) return [];
+  const vectors = await generate(embedWithOpenAI, texts);
+  return vectors.map((embedding, index) => ({
+    embedding,
+    embeddingModel: model,
+    embeddingTextHash: hashText(texts[index] as string),
+  }));
 }
 
 function cosine(a: number[], b: number[]) {

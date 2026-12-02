@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -62,9 +63,14 @@ async function fixture(t) {
     import { appendFileSync, writeFileSync } from 'node:fs';
     globalThis.fetch = async (url, options) => {
       const { model, input, questions } = JSON.parse(options.body);
-      const stage = !questions ? 'extract' : questions[0].name === 'relation' ? 'relate' : 'classify';
+      const stage = url === 'https://api.openai.com/v1/embeddings' ? 'embed' : !questions ? 'extract' : questions[0].name === 'relation' ? 'relate' : 'classify';
       appendFileSync(process.env.CALL_LOG, stage + '\\n');
       if (stage === process.env.FAIL_STAGE) return new Response('{}', {status: 500});
+      if (stage === 'embed') {
+        assert.equal(model, 'text-embedding-3-small');
+        assert.deepEqual(input, [${JSON.stringify(claim.text)}]);
+        return Response.json({ model, data: [{ index: 0, embedding: [1, ...Array(1535).fill(0)] }] });
+      }
       if (stage === 'extract') {
         assert.equal(url, 'https://api.openai.com/v1/responses');
         assert.equal(model, 'gpt-6.1-sol');
@@ -110,11 +116,53 @@ async function fixture(t) {
   return { base, manifest, manifestFile, saveManifest, run, invoke, calls };
 }
 
+test("cross-import nomination stays local until the evidence packet is approved", async (t) => {
+  const f = await fixture(t);
+  const [first, second] = f.manifest.sessions;
+  const db = join(f.base, "scratch.lbdb");
+  const next = join(f.base, "next");
+  function script(name, args) {
+    return spawnSync(process.execPath, [`scripts/${name}.mjs`, ...args], {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        NODE_OPTIONS: `--import ${join(f.base, "provider.mjs")}`,
+        OPENAI_API_KEY: "fake",
+        CALL_LOG: join(f.base, "calls"),
+        WEFT_USAGE_LOG: "",
+      },
+    });
+  }
+  const ok = (result) => assert.equal(result.status, 0, result.stderr);
+  f.manifest.sessions = [first];
+  await f.saveManifest();
+  ok(f.invoke());
+  ok(script("import-session-graph", [f.run, db]));
+  f.manifest.sessions = [second];
+  await f.saveManifest();
+  ok(f.invoke([f.manifestFile, next, "--approve", "--link-against", db]));
+  await readFile(join(next, "cross-link-candidates.json"));
+  assert.doesNotMatch(await f.calls(), /relate/);
+  assert.notEqual(script("import-session-graph", [next, db]).status, 0);
+  ok(script("judge-cross-links", [next, "--approve"]));
+  const { checks } = JSON.parse(
+    await readFile(join(next, "cross-links.json"), "utf8"),
+  );
+  assert.equal(checks.length, 1);
+  assert.equal(checks[0].fromId, "second/takeaway-1");
+  assert.equal(checks[0].toId, "first/takeaway-1");
+  assert.match(await f.calls(), /relate\n$/);
+  ok(script("import-session-graph", [next, db]));
+});
+
 test("backfill extracts with Sol first, classifies, and judges without consolidation", async (t) => {
   const { run, invoke, calls } = await fixture(t);
   const result = invoke();
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(await calls(), "extract\nextract\nclassify\nclassify\nrelate\n");
+  assert.equal(
+    await calls(),
+    "extract\nextract\nclassify\nembed\nclassify\nembed\nrelate\n",
+  );
   for (const id of ["first", "second"]) {
     const json = (name) =>
       readFile(join(run, id, name), "utf8").then(JSON.parse);
@@ -123,6 +171,17 @@ test("backfill extracts with Sol first, classifies, and judges without consolida
     assert.deepEqual(await json("result.json"), classified);
     assert.deepEqual(Object.keys(classified), ["takeaways"]);
     assert.equal(classified.takeaways[0].scores.fact, 0.8);
+    assert.deepEqual(await json("embeddings.json"), {
+      embeddings: [
+        {
+          embedding: [1, ...Array(1535).fill(0)],
+          embeddingModel: "text-embedding-3-small",
+          embeddingTextHash: createHash("sha256")
+            .update(claim.text, "utf8")
+            .digest("hex"),
+        },
+      ],
+    });
   }
   const { edges } = JSON.parse(
     await readFile(join(run, "relationships.json"), "utf8"),
@@ -139,7 +198,10 @@ test("backfill extracts with Sol first, classifies, and judges without consolida
   );
   assert.equal(edges[0].probabilities.adds_detail, 0.8);
   assert.match(invoke().stderr, /EEXIST/);
-  assert.equal(await calls(), "extract\nextract\nclassify\nclassify\nrelate\n");
+  assert.equal(
+    await calls(),
+    "extract\nextract\nclassify\nembed\nclassify\nembed\nrelate\n",
+  );
 });
 
 test("backfill rejects unapproved input and unsafe paths before model calls", async (t) => {

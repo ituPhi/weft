@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdtemp, mkdir, writeFile, rm, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -82,15 +83,27 @@ test("import in a linked worktree, read its citation from main, isolate a separa
   });
   await json(join(base, "reviewed.json"), [reviewed]);
   await json(join(run, "relationships.json"), { edges: [] });
+  const takeawayText = "Feature memory";
   await json(join(run, "demo/result.json"), {
     takeaways: [
       {
-        text: "Feature memory",
+        text: takeawayText,
         scope: "project",
         evidence: ["entry"],
         entities: [],
         openQuestions: [],
         scores: { event: 1, fact: 0, howTo: 0, preference: 0 },
+      },
+    ],
+  });
+  await json(join(run, "demo/embeddings.json"), {
+    embeddings: [
+      {
+        embedding: [1, ...Array(1535).fill(0)],
+        embeddingModel: "text-embedding-3-small",
+        embeddingTextHash: createHash("sha256")
+          .update(takeawayText, "utf8")
+          .digest("hex"),
       },
     ],
   });

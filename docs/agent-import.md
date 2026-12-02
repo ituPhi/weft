@@ -35,7 +35,7 @@ console.log({batch, sessionId, transcript, blocks: JSON.parse(prepared).length})
 JS
 ```
 
-Give the user the **actual local transcript path** to inspect. Pattern redaction doesn't guarantee the file is safe to send. Stop if the wrong branch, sensitive text, or unexpected material is present. Ask: **“May I send this reviewed transcript to OpenAI for Sol extraction and the resulting takeaways with their citations to Luna for classification?”** Explain that this costs model usage and produces zero to three takeaways. Preparing or selecting a file is not upload approval.
+Give the user the **actual local transcript path** to inspect. Pattern redaction doesn't guarantee the file is safe to send. Stop if the wrong branch, sensitive text, or unexpected material is present. Ask: **“May I send this reviewed transcript to OpenAI for Sol extraction and the resulting takeaways with their citations to Luna for classification, and send the takeaway texts to OpenAI for the required embeddings?”** Explain that this costs model usage and produces zero to three takeaways. Preparing or selecting a file is not upload approval.
 
 ## Generate, inspect, then import
 
@@ -57,4 +57,4 @@ Confirm the destination: the initialized target repository's shared database, or
 
 For a scratch trial instead, pass `"$batch/trial.lbdb"` as the importer's second argument and set `WEFT_DB_PATH="$batch/trial.lbdb"` when opening the inspector. Don't run both imports. For scratch queries in Pi, set `WEFT_DB_PATH` to the same file and `WEFT_PROJECT` to the manifest's `project`.
 
-Verify **this session**, not just the database-wide count: open its ID in the inspector, compare the takeaways with `classified.json`, and follow one to its original cited entry ID and message. If there are zero takeaways, verify the session exists with none. Report the real DB path, imported count, and what you verified. No embeddings, live capture, or benchmark are required.
+Verify **this session**, not just the database-wide count: open its ID in the inspector, compare the takeaways with `classified.json`, and follow one to its original cited entry ID and message. If there are zero takeaways, verify the session exists with none. Report the real DB path, imported count, and what you verified. Takeaway embeddings are included in the approved backfill. Live capture, semantic query mode, and benchmarks are not required.

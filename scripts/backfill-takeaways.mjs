@@ -7,6 +7,12 @@ import {
   approvedInputDigest,
   approvedInputDigestEnv,
 } from "../lib/approved-input.mjs";
+import { generateTakeawayEmbeddings } from "../dist/takeaway-search.js";
+import {
+  newClaims,
+  nominateCrossLinks,
+  readPriorClaims,
+} from "../lib/nominate-cross-links.mjs";
 import { loadReviewedSession, saveReviewLock } from "../lib/session-source.mjs";
 
 const exec = promisify(execFile);
@@ -58,10 +64,18 @@ function reviewedTakeaways({ takeaways }, ids) {
 }
 
 async function main() {
-  const [manifestArg, runArg, approval, ...extra] = process.argv.slice(2);
-  if (!manifestArg || !runArg || approval !== "--approve" || extra.length)
+  const [manifestArg, runArg, approval, flag, dbArg, ...extra] =
+    process.argv.slice(2);
+  if (
+    !manifestArg ||
+    !runArg ||
+    approval !== "--approve" ||
+    extra.length ||
+    (flag !== undefined &&
+      (flag !== "--link-against" || !nonempty(dbArg) || dbArg.startsWith("--")))
+  )
     throw new Error(
-      "Usage: node scripts/backfill-takeaways.mjs <manifest.json> <new-run-directory> --approve (after reviewing all transcripts for upload)",
+      "Usage: node scripts/backfill-takeaways.mjs <manifest.json> <new-run-directory> --approve [--link-against <db>] (approve processing and embedding of new reviewed inputs; prior evidence requires separate approval)",
     );
   if (!process.env.OPENAI_API_KEY)
     throw new Error("Set OPENAI_API_KEY before running backfill.");
@@ -101,14 +115,13 @@ async function main() {
     seen.add(sessionId);
     if (!nonempty(transcript) || !transcript.endsWith(".transcript.json"))
       throw new Error(`Invalid reviewed transcript path for ${sessionId}.`);
-    const { blocks, digest } = await loadReviewedSession(
-      base,
-      project,
-      session,
-    );
+    const reviewed = await loadReviewedSession(base, project, session);
+    const { blocks, digest } = reviewed;
     const directory = join(run, sessionId);
     const snapshot = jsonBytes(blocks);
     inputs.push({
+      sessionId,
+      reviewed,
       directory,
       transcriptFile: join(directory, "approved.transcript.json"),
       snapshot,
@@ -117,6 +130,9 @@ async function main() {
       ids: new Set(blocks.map((turn) => turn.id)),
     });
   }
+
+  const prior = dbArg ? await readPriorClaims(dbArg, project, seen) : [];
+  const current = [];
 
   // Non-recursive mkdir reserves a new run; never resume or overwrite an old one.
   await mkdir(run, { mode: 0o700 });
@@ -137,7 +153,13 @@ async function main() {
     const takeaways = reviewedTakeaways(extracted, ids);
     await saveJson(join(directory, "takeaways.json"), { takeaways });
   }
-  for (const { directory, transcriptFile, snapshotDigest } of inputs) {
+  for (const {
+    sessionId,
+    reviewed,
+    directory,
+    transcriptFile,
+    snapshotDigest,
+  } of inputs) {
     const classified = JSON.parse(
       await stage(
         "./classify-takeaways.mjs",
@@ -148,8 +170,33 @@ async function main() {
     );
     await saveJson(join(directory, "classified.json"), classified);
     await saveJson(join(directory, "result.json"), classified);
+    // Only the approved extraction's takeaway texts go to the embeddings API.
+    const embeddings = await generateTakeawayEmbeddings(
+      classified.takeaways.map(({ text }) => text),
+    );
+    await saveJson(join(directory, "embeddings.json"), { embeddings });
+    if (dbArg)
+      current.push(
+        ...newClaims(sessionId, reviewed, classified.takeaways, embeddings),
+      );
+  }
+  const packet = dbArg && nominateCrossLinks(project, current, prior);
+  if (packet) {
+    await saveJson(join(run, "cross-link-candidates.json"), packet);
+    if (!packet.candidates.length) {
+      await saveJson(join(run, "cross-links.json"), { project, checks: [] });
+    }
   }
   await stage("./test-session-relationships.mjs", undefined, run);
+  if (packet?.candidates.length) {
+    console.log(
+      `Review ${join(run, "cross-link-candidates.json")} before approving upload of its exact takeaway and cited evidence text to Luna.`,
+    );
+    console.log(
+      `Then run: node scripts/judge-cross-links.mjs '${run.replaceAll("'", "'\\''")}' --approve`,
+    );
+    return;
+  }
   console.log(
     `Backfill complete: ${run}. Review the artifacts before importing separately.`,
   );

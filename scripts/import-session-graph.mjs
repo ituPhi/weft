@@ -1,8 +1,10 @@
 import { readFile, readdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { Connection, Database } from "@ladybugdb/core";
 import { ensureSchema } from "../dist/schema.js";
+import { validateTakeawayEmbedding } from "../dist/takeaway-search.js";
 import {
   takeawayRelationTypes,
   validateRelationProbabilities,
@@ -44,6 +46,12 @@ const memory = explicitDbPath
   ? { dbPath: explicitDbPath, project: manifest.project }
   : await requireRepoMemory(manifest.project);
 const { edges } = await json(join(run, "relationships.json"));
+const runFiles = await readdir(run);
+if (
+  runFiles.includes("cross-link-candidates.json") &&
+  !runFiles.includes("cross-links.json")
+)
+  throw new Error("Cross-link candidates are pending review and judging.");
 const reviewedSessions = await loadReviewedBatch(run, manifest, {
   legacyImport: true,
 });
@@ -90,8 +98,31 @@ function takeawayScores(scores, tid) {
   return columns;
 }
 
+async function loadEmbeddings(sessionId, takeaways) {
+  const file = join(run, sessionId, "embeddings.json");
+  try {
+    const { embeddings } = await json(file);
+    if (!Array.isArray(embeddings) || embeddings.length !== takeaways.length)
+      throw new Error(`Expected ${takeaways.length} embedding records.`);
+    return takeaways.map(({ text }, i) => {
+      try {
+        return validateTakeawayEmbedding(text, embeddings[i]);
+      } catch (err) {
+        throw new Error(`Takeaway ${i + 1}: ${err.message}`, { cause: err });
+      }
+    });
+  } catch (err) {
+    if (err.code === "ENOENT" && !takeaways.length) return [];
+    throw new Error(
+      `Cannot import ${file}: ${err.message}\nReview the takeaway texts, then run: node --env-file-if-exists=.env scripts/embed-run-takeaways.mjs <run-directory> --approve`,
+      { cause: err },
+    );
+  }
+}
+
 async function importSession(s, { blocks, entries, cwd, startedAt, digest }) {
   const result = await json(join(run, s.sessionId, "result.json"));
+  const embeddings = await loadEmbeddings(s.sessionId, result.takeaways);
   let passage = result.consolidation?.passage ?? "";
   if (revisions.length) {
     const revised = await json(
@@ -133,6 +164,19 @@ async function importSession(s, { blocks, entries, cwd, startedAt, digest }) {
     { id: s.sessionId },
   );
   if (old[0]?.fp === fingerprint) {
+    for (const [i, embedding] of embeddings.entries()) {
+      const tid = `${s.sessionId}/takeaway-${i + 1}`;
+      const rows = await query(
+        `MATCH (s:Session {id:$sid})-[:HAS_TAKEAWAY]->(t:Takeaway {id:$tid})
+         WHERE t.text=$text
+         SET t.embedding=CAST($embedding AS FLOAT[1536]),
+             t.embeddingModel=$embeddingModel,t.embeddingTextHash=$embeddingTextHash
+         RETURN t.id`,
+        { sid: s.sessionId, tid, text: result.takeaways[i].text, ...embedding },
+      );
+      if (rows.length !== 1)
+        throw new Error(`Missing or changed imported takeaway ${tid}`);
+    }
     await linkPrevious(s.sessionId, retainedBranch);
     if (revisions.length && old[0].passage !== passage)
       await query("MATCH (s:Session {id:$sid}) SET s.passage=$passage", {
@@ -177,7 +221,8 @@ async function importSession(s, { blocks, entries, cwd, startedAt, digest }) {
     await query(
       `MATCH (s:Session {id:$sid}) CREATE (t:Takeaway {
         id:$tid,text:$text,scope:$scope,entities:$entities,openQuestions:$openQuestions,eventScore:$eventScore,factScore:$factScore,
-        howToScore:$howToScore,preferenceScore:$preferenceScore
+        howToScore:$howToScore,preferenceScore:$preferenceScore,embedding:CAST($embedding AS FLOAT[1536]),
+        embeddingModel:$embeddingModel,embeddingTextHash:$embeddingTextHash
       }) CREATE (s)-[:HAS_TAKEAWAY]->(t)`,
       {
         sid: s.sessionId,
@@ -187,6 +232,7 @@ async function importSession(s, { blocks, entries, cwd, startedAt, digest }) {
         entities: t.entities,
         openQuestions: t.openQuestions,
         ...takeawayScores(t.scores, tid),
+        ...embeddings[i],
       },
     );
     if (!t.evidence.length) throw new Error(`Uncited takeaway ${tid}`);
@@ -199,6 +245,133 @@ async function importSession(s, { blocks, entries, cwd, startedAt, digest }) {
     }
   }
 }
+async function crossLinkEndpoint(id, text, evidence) {
+  if (typeof id !== "string" || !id || typeof text !== "string")
+    throw new Error("Expected takeaway IDs and text snapshots");
+  const rows = await query(
+    `MATCH (s:Session)-[:HAS_TAKEAWAY]->(t:Takeaway {id:$id})
+     RETURN s.id AS sessionId, s.project AS project, s.fingerprint AS fingerprint, t.text AS text`,
+    { id },
+  );
+  if (
+    rows.length !== 1 ||
+    rows[0].project !== memory.project ||
+    !rows[0].fingerprint
+  )
+    throw new Error(`Missing imported endpoint in this project: ${id}`);
+  const endpoint = rows[0];
+  if (endpoint.text !== text) throw new Error(`Changed takeaway text: ${id}`);
+  const cited = await query(
+    `MATCH (t:Takeaway {id:$id})-[:CITES]->(e:Entry)
+     RETURN e.sessionId AS sessionId, e.project AS project, e.entryId AS entryId,
+            e.text AS text, e.role AS role, e.timestamp AS timestamp`,
+    { id },
+  );
+  if (
+    !Array.isArray(evidence) ||
+    !cited.length ||
+    cited.length !== evidence.length
+  )
+    throw new Error(`Changed evidence snapshot: ${id}`);
+  const byId = new Map(evidence.map((entry) => [entry?.entryId, entry]));
+  const times = cited.map((entry) => {
+    const snapshot = byId.get(entry.entryId);
+    if (
+      !snapshot ||
+      entry.project !== memory.project ||
+      entry.sessionId !== endpoint.sessionId ||
+      snapshot.text !== entry.text ||
+      snapshot.role !== entry.role ||
+      snapshot.timestamp !== entry.timestamp
+    )
+      throw new Error(`Changed evidence snapshot: ${id}`);
+    byId.delete(entry.entryId);
+    return Date.parse(entry.timestamp);
+  });
+  if (!times.every(Number.isFinite))
+    throw new Error(`Invalid citation time: ${id}`);
+  return {
+    sessionId: endpoint.sessionId,
+    start: Math.min(...times),
+    end: Math.max(...times),
+  };
+}
+
+async function importCrossLinks() {
+  const file = join(run, "cross-links.json");
+  try {
+    const { project, checks } = await json(file);
+    if (project !== manifest.project || !Array.isArray(checks))
+      throw new Error("Expected the import project and a checks array");
+    const inRun = new Set(manifest.sessions.map(({ sessionId }) => sessionId));
+    const seen = new Set();
+    for (const {
+      fromId,
+      toId,
+      fromText,
+      toText,
+      fromEvidence,
+      toEvidence,
+      relation,
+      probabilities,
+    } of checks) {
+      if (
+        typeof relation !== "string" ||
+        (relation !== "no_supported_link" &&
+          !Object.hasOwn(takeawayRelationTypes, relation))
+      )
+        throw new Error(`Unknown relation ${relation}`);
+      const scores = validateRelationProbabilities(probabilities);
+      const source = await crossLinkEndpoint(fromId, fromText, fromEvidence);
+      const target = await crossLinkEndpoint(toId, toText, toEvidence);
+      if (
+        source.sessionId === target.sessionId ||
+        inRun.has(source.sessionId) === inRun.has(target.sessionId)
+      )
+        throw new Error(
+          "Expected one run endpoint and one previously imported endpoint in distinct sessions",
+        );
+      if (target.end >= source.start)
+        throw new Error("Expected strictly later-to-earlier citation times");
+      const pair = JSON.stringify([fromId, toId]);
+      if (seen.has(pair))
+        throw new Error(`Duplicate cross-link check: ${pair}`);
+      seen.add(pair);
+
+      const params = { src: fromId, dst: toId };
+      const existing = await query(
+        `MATCH (a:Takeaway {id:$src})-[r]->(b:Takeaway {id:$dst})
+         RETURN a.id AS source, label(r) AS type, r.probabilities AS probabilities
+         UNION ALL
+         MATCH (a:Takeaway {id:$dst})-[r]->(b:Takeaway {id:$src})
+         RETURN a.id AS source, label(r) AS type, r.probabilities AS probabilities`,
+        params,
+      );
+      const type = takeawayRelationTypes[relation];
+      if (existing.length) {
+        const [edge] = existing;
+        if (
+          existing.length !== 1 ||
+          edge.source !== fromId ||
+          edge.type !== type ||
+          !edge.probabilities ||
+          !isDeepStrictEqual(JSON.parse(edge.probabilities), scores)
+        )
+          throw new Error(`Conflicting imported cross-link: ${pair}`);
+      } else if (type) {
+        await query(
+          `MATCH (a:Takeaway {id:$src}), (b:Takeaway {id:$dst})
+           CREATE (a)-[:${type} {probabilities:$scores}]->(b)`,
+          { ...params, scores: JSON.stringify(scores) },
+        );
+      }
+    }
+  } catch (err) {
+    if (err.code !== "ENOENT")
+      throw new Error(`Cannot import ${file}: ${err.message}`, { cause: err });
+  }
+}
+
 try {
   await ensureSchema(conn, {
     upgradeV4: option === "--upgrade-v4",
@@ -233,6 +406,7 @@ try {
       );
       if (rows.length !== 1) throw new Error("Missing edge endpoint");
     }
+    await importCrossLinks();
     await query("COMMIT");
   } catch (err) {
     await query("ROLLBACK").catch(() => {});
