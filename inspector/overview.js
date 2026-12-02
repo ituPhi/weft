@@ -19,19 +19,29 @@ const styles = `
 .weft-overview summary,.weft-overview label { cursor:pointer; font-size:.86rem; }
 .weft-overview .wo-swatch { width:1em; height:1em; vertical-align:-.12em; margin-inline:.25em; }
 .weft-overview .wo-body { display:grid; grid-template-columns:minmax(0,1fr) minmax(12rem,24%); border-top:1px solid #384b5c; }
-.weft-overview .wo-map { display:block; width:100%; height:clamp(23rem,60vh,42rem); background:radial-gradient(circle,#314454 1px,transparent 1.35px) 0 0/18px 18px #0b141f; touch-action:none; cursor:grab; user-select:none; }
+.weft-overview .wo-map { display:block; width:100%; height:clamp(23rem,60vh,42rem); background:radial-gradient(circle,#20303d .8px,transparent 1px) 0 0/18px 18px #0b141f; touch-action:none; cursor:grab; user-select:none; }
 .weft-overview .wo-map:active { cursor:grabbing; }
 .weft-overview .wo-detail { border-inline-start:1px solid #384b5c; overflow:auto; max-height:clamp(23rem,60vh,42rem); }
-.weft-overview .wo-detail li { border-top:1px solid #384b5c; padding:.4rem 0; }
+.weft-overview .wo-detail .wo-panel-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:.6rem; }
+.weft-overview .wo-detail .wo-panel-head button { border:0; background:transparent; font-size:1.2rem; line-height:1; }
+.weft-overview .wo-detail .wo-row { display:grid; gap:.15rem; width:100%; padding:.55rem 0; border:0; border-bottom:1px solid #384b5c; border-radius:0; background:transparent; }
+.weft-overview .wo-detail .wo-row:hover { background:#172736; }
+.weft-overview .wo-detail .wo-row .wo-note { font-size:.75rem; }
 .weft-overview .wo-detail a { color:#a1f0df; }
 .weft-overview .wo-edge { fill:none; stroke:#829db4; stroke-opacity:.39; stroke-width:1; vector-effect:non-scaling-stroke; pointer-events:none; }
 .weft-overview .wo-edge[data-related] { stroke:#f9d490; stroke-opacity:.92; stroke-width:1.6; }
+.weft-overview .wo-edge-hit { fill:none; stroke:transparent; stroke-width:14; vector-effect:non-scaling-stroke; pointer-events:stroke; cursor:pointer; }
+.weft-overview .wo-edge-caption { pointer-events:none; font:600 12px system-ui,sans-serif; fill:#ffe1a6; stroke:#0b141f; stroke-width:5px; stroke-linejoin:round; paint-order:stroke; }
+.weft-overview .wo-detail button { white-space:normal; overflow-wrap:anywhere; text-align:start; }
+.weft-overview .wo-detail h3 { overflow-wrap:anywhere; }
+.weft-overview .wo-detail .wo-endpoint { display:block; margin-block:.15rem .75rem; }
 .weft-overview .wo-node { cursor:pointer; }
 .weft-overview .wo-node .wo-mark { stroke:#0b141f; stroke-width:1.3; }
 .weft-overview .wo-node .wo-ring { fill:transparent; }
-.weft-overview .wo-node:hover .wo-ring,.weft-overview .wo-node[data-selected] .wo-ring { stroke:#fff; stroke-width:1.2; }
+.weft-overview .wo-node:hover .wo-ring,.weft-overview .wo-node[data-selected] .wo-ring { stroke:#dee8f0; stroke-width:1.5; vector-effect:non-scaling-stroke; }
 .weft-overview .wo-map[data-selection] .wo-node:not([data-related]) { opacity:.54; }
-.weft-overview .wo-map[data-selection] .wo-edge:not([data-related]) { stroke-opacity:.16; }
+.weft-overview .wo-map[data-selection] .wo-edge:not([data-related]) { stroke-opacity:.30; }
+.weft-overview .wo-map .wo-connection:hover .wo-edge,.weft-overview .wo-edge[data-pinned] { stroke:#ffe1a6; stroke-opacity:1; stroke-width:2.3; }
 body:has(.weft-overview) { overflow:hidden; }
 body:has(.weft-overview) :is(.mast,.rail) { display:none; }
 section.weft-overview { position:fixed; inset:0; z-index:1; display:grid; grid-template-rows:auto minmax(0,1fr); border:0; border-radius:0; margin:0; }
@@ -183,6 +193,140 @@ function bounds(nodes, pad) {
   };
 }
 
+// Use the actual font width rather than a character count; preserve IDs that
+// have no word boundary by shortening only when a single token will not fit.
+function nodeCaption(node, measure) {
+  let text = label(node).trim().replace(/\s+/g, " ");
+  if (measure.measureText(text).width > 160) {
+    let prefix = "";
+    for (const word of text.split(" ")) {
+      const next = prefix ? `${prefix} ${word}` : word;
+      if (measure.measureText(`${next}…`).width > 160) break;
+      prefix = next;
+    }
+    if (!prefix) {
+      for (const char of text) {
+        if (measure.measureText(`${prefix}${char}…`).width > 160) break;
+        prefix += char;
+      }
+    }
+    text = `${prefix}…`;
+  }
+  return { text, w: Math.ceil(measure.measureText(text).width) + 4 };
+}
+
+function drawNodeLabels(group, map, orderedNodes, reservedBox, measure) {
+  group.replaceChildren();
+  if (!orderedNodes.length) return;
+  const ctm = group.getScreenCTM();
+  const { left, top, width, height } = map.getBoundingClientRect();
+  if (!ctm || !width || !height) return;
+  const { a: scale, e, f } = ctm;
+  if (!scale || !measure) return;
+
+  // Cancel the graph transform once, so placement, text and halo use CSS pixels.
+  const layer = svg("g", {
+    transform: `translate(${(left - e) / scale} ${(top - f) / scale}) scale(${1 / scale})`,
+    "font-family": "system-ui",
+    "font-size": 12,
+    fill: "#dae6ee",
+    stroke: "#0b141f",
+    "stroke-width": 2,
+    "stroke-linejoin": "round",
+    "paint-order": "stroke",
+    "pointer-events": "none",
+    "aria-hidden": "true",
+  });
+
+  const cell = 32;
+  const columns = Math.ceil(width / cell);
+  const grid = new Map();
+  function occupied(box, insert = false) {
+    for (
+      let y = Math.floor(Math.max(0, box.top) / cell);
+      y < Math.min(height, box.bottom) / cell;
+      y++
+    ) {
+      for (
+        let x = Math.floor(Math.max(0, box.left) / cell);
+        x < Math.min(width, box.right) / cell;
+        x++
+      ) {
+        const key = y * columns + x;
+        const bucket = grid.get(key);
+        if (insert) {
+          if (bucket) bucket.push(box);
+          else grid.set(key, [box]);
+        } else if (
+          bucket?.some(
+            (other) =>
+              box.left < other.right &&
+              box.right > other.left &&
+              box.top < other.bottom &&
+              box.bottom > other.top,
+          )
+        )
+          return true;
+      }
+    }
+    return false;
+  }
+  if (reservedBox) occupied(reservedBox, true);
+
+  // Register every visible marker before placing labels, regardless of priority.
+  // Use the outer radius of the hover/selection ring, plus a small gap.
+  const radius = 11 * scale + 3;
+  const points = [];
+  for (const node of orderedNodes) {
+    const x = scale * node.x + e - left;
+    const y = scale * node.y + f - top;
+    occupied(
+      {
+        left: x - radius,
+        top: y - radius,
+        right: x + radius,
+        bottom: y + radius,
+      },
+      true,
+    );
+    if (x >= 0 && x < width && y >= 0 && y < height)
+      points.push({ node, x, y });
+  }
+
+  for (const { node, x, y } of points) {
+    if (!node.caption) node.caption = nodeCaption(node, measure);
+    const { text, w } = node.caption;
+    const h = 18;
+    for (const [l, t] of [
+      [x + radius, y - h / 2],
+      [x - radius - w, y - h / 2],
+      [x - w / 2, y + radius],
+      [x - w / 2, y - radius - h],
+    ]) {
+      const box = { left: l, top: t, right: l + w, bottom: t + h };
+      if (
+        l < 0 ||
+        t < 0 ||
+        box.right > width ||
+        box.bottom > height ||
+        occupied(box)
+      )
+        continue;
+      occupied(box, true);
+      const mark = svg("text", { x: l + 2, y: t + 13 });
+      if (
+        map.hasAttribute("data-selection") &&
+        !node.mark.hasAttribute("data-related")
+      )
+        mark.setAttribute("fill", "#8d9eaf");
+      mark.textContent = text;
+      layer.append(mark);
+      break;
+    }
+  }
+  group.append(layer);
+}
+
 export function renderOverview(graph, takeawayProperties, linkProbabilities) {
   const nodes = graph.nodes.map((node, i) => ({ ...node, i, edges: [] }));
   const byKey = new Map(nodes.map((node) => [key(node), node]));
@@ -211,7 +355,7 @@ export function renderOverview(graph, takeawayProperties, linkProbabilities) {
   picker.setAttribute("aria-label", "Select a graph node");
   const body = el("div", null, "wo-body");
   const detail = el("aside", null, "wo-detail");
-  detail.setAttribute("aria-label", "Selected node");
+  detail.setAttribute("aria-label", "Graph inspector");
   const map = svg("svg", {
     class: "wo-map",
     tabindex: "0",
@@ -221,16 +365,14 @@ export function renderOverview(graph, takeawayProperties, linkProbabilities) {
   });
   const edgeGroup = svg("g");
   const nodeGroup = svg("g");
-  const caption = svg("text", {
-    "text-anchor": "middle",
-    fill: "#fff",
-    stroke: "#0b141f",
-    "stroke-width": 4,
-    "paint-order": "stroke",
-    "font-size": 14,
-    "pointer-events": "none",
-  });
-  map.append(edgeGroup, nodeGroup, caption);
+  const measure = document.createElement("canvas").getContext("2d");
+  if (measure) measure.font = "12px system-ui";
+  const labels = svg("g", { "pointer-events": "none", "aria-hidden": "true" });
+  const caption = svg("g", { class: "wo-edge-caption", "aria-hidden": "true" });
+  const verb = svg("text", { "text-anchor": "middle", y: -9 });
+  const arrow = svg("path", { d: "M-4-3 4 0 -4 3Z" });
+  caption.append(verb, arrow);
+  map.append(edgeGroup, nodeGroup, labels, caption);
   body.append(map, detail);
   layers.append(el("summary", "Relationship layers"), relationFilters);
   const title = el("div", null, "wo-title");
@@ -274,7 +416,7 @@ export function renderOverview(graph, takeawayProperties, linkProbabilities) {
     layers,
     el(
       "p",
-      "Drag or use the arrow keys to pan. Use + / − to zoom. Select a node to see its connections.",
+      "Drag or use the arrow keys to pan. Use + / − to zoom. Select a node or line to inspect it. Relationships are also listed in the node inspector.",
       "wo-note",
     ),
   );
@@ -284,7 +426,10 @@ export function renderOverview(graph, takeawayProperties, linkProbabilities) {
   const hiddenKinds = new Set();
   const hiddenRelations = new Set();
   let selected = null;
+  let hoveredEdge = null;
+  let labelOrder = [];
   let shown = [];
+  let frame;
   let camera;
   let fitWidth;
 
@@ -341,16 +486,49 @@ export function renderOverview(graph, takeawayProperties, linkProbabilities) {
     filter(relationFilters, relation, relation, hiddenRelations);
   layers.hidden = !relations.length;
 
-  for (const edge of edges) {
-    const { a, b } = edge;
-    edge.mark = svg("path", {
-      class: "wo-edge",
-      d:
-        a === b
-          ? `M${a.x - 4} ${a.y - 5} c-19 -24 27 -26 10 1`
-          : `M${a.x} ${a.y} L${b.x} ${b.y}`,
+  // Give parallel and reciprocal relationships distinct hit targets.
+  const pairs = Map.groupBy(edges, ({ a, b }) =>
+    a.i < b.i ? `${a.i}:${b.i}` : `${b.i}:${a.i}`,
+  );
+  for (const pair of pairs.values()) {
+    const gaps = Math.max(1, pair.length - 1);
+    pair.forEach((edge, index) => {
+      const { a, b } = edge;
+      let d;
+      if (a === b) {
+        const r = 23 + index * Math.min(13, 42 / gaps);
+        d = `M${a.x - 4} ${a.y - 5} c${-r} ${-r} ${r + 8} ${-r} 8 0`;
+        edge.mid = { x: a.x, y: a.y - 5 - r * 0.75, angle: 0 };
+      } else {
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const offset =
+          (index - (pair.length - 1) / 2) * Math.min(24, 96 / gaps);
+        const bend = (a.i < b.i ? offset : -offset) / (Math.hypot(dx, dy) || 1);
+        const mx = (a.x + b.x) / 2;
+        const my = (a.y + b.y) / 2;
+        d = `M${a.x} ${a.y} Q${mx - dy * bend} ${my + dx * bend} ${b.x} ${b.y}`;
+        edge.mid = {
+          x: mx - (dy * bend) / 2,
+          y: my + (dx * bend) / 2,
+          angle: (Math.atan2(dy, dx) * 180) / Math.PI,
+        };
+      }
+      edge.group = svg("g", { class: "wo-connection" });
+      edge.mark = svg("path", { class: "wo-edge", d });
+      const hit = svg("path", { class: "wo-edge-hit", d });
+      hit.addEventListener("pointerenter", () => {
+        hoveredEdge = edge;
+        scheduleLabels();
+      });
+      hit.addEventListener("pointerleave", () => {
+        hoveredEdge = null;
+        scheduleLabels();
+      });
+      hit.addEventListener("click", () => select(edge));
+      edge.group.append(edge.mark, hit);
+      edgeGroup.append(edge.group);
     });
-    edgeGroup.append(edge.mark);
   }
   for (const node of nodes) {
     const [, color, d] = KINDS[node.kind];
@@ -385,7 +563,7 @@ export function renderOverview(graph, takeawayProperties, linkProbabilities) {
     let count = 0;
     for (const edge of edges) {
       const show = visible(edge);
-      edge.mark.style.display = show ? "" : "none";
+      edge.group.style.display = show ? "" : "none";
       if (show) count++;
     }
     stats.textContent = `${shown.length} of ${nodes.length} nodes · ${count} of ${edges.length} relationships`;
@@ -404,18 +582,25 @@ export function renderOverview(graph, takeawayProperties, linkProbabilities) {
       }
       if (group.children.length) picker.append(group);
     }
-    select(selected && shown.includes(selected) ? selected : null);
+    hoveredEdge = null;
+    const keep =
+      selected && (selected.a ? visible(selected) : shown.includes(selected));
+    select(keep ? selected : null);
   }
 
-  function select(node, center = false) {
-    selected = node;
+  function select(item, center = false) {
+    selected = item;
+    const pinned = item?.a ? item : null;
+    const node = pinned ? null : item;
     picker.value = node ? String(node.i) : "";
-    detail.replaceChildren(el("p", "Node inspector", "wo-kicker"));
+    detail.replaceChildren();
     const neighbors = new Set(node ? [node] : []);
-    const incident = new Set(node?.edges.filter(visible));
-    map.toggleAttribute("data-selection", Boolean(node));
-    for (const edge of edges)
+    const incident = new Set(pinned ? [pinned] : node?.edges.filter(visible));
+    map.toggleAttribute("data-selection", Boolean(item));
+    for (const edge of edges) {
       edge.mark.toggleAttribute("data-related", incident.has(edge));
+      edge.mark.toggleAttribute("data-pinned", edge === pinned);
+    }
     for (const { a, b } of incident) {
       neighbors.add(a);
       neighbors.add(b);
@@ -424,32 +609,52 @@ export function renderOverview(graph, takeawayProperties, linkProbabilities) {
       other.mark.toggleAttribute("data-related", neighbors.has(other));
       other.mark.toggleAttribute("data-selected", other === node);
     }
-    caption.textContent = "";
-    if (!node) {
-      detail.append(
-        el(
-          "p",
-          shown.length
-            ? "Choose a node on the map or from the selector."
-            : "No nodes are visible.",
-          "wo-note",
-        ),
-      );
+    labelOrder = [
+      ...neighbors,
+      ...shown.filter((other) => !neighbors.has(other)),
+    ];
+    scheduleLabels();
+    if (!item) return;
+    const close = control(
+      "×",
+      () => {
+        select(null);
+        picker.focus();
+      },
+      "Close panel",
+    );
+    const panelHead = el("div", null, "wo-panel-head");
+    const kind = el("span", pinned ? "Relationship" : node.kind, "wo-kicker");
+    if (node) kind.style.color = KINDS[node.kind][1];
+    panelHead.append(kind, close);
+    detail.append(panelHead);
+    detail.scrollTop = 0;
+    function inspect(target) {
+      select(target);
+      detail.querySelector("h3").focus();
+    }
+    if (pinned) {
+      const heading = el("h3", relationName(pinned));
+      heading.tabIndex = -1;
+      detail.append(heading);
+      for (const [role, endpoint] of [
+        ["From", pinned.a],
+        ["To", pinned.b],
+      ]) {
+        const kind = el("span", `${role} · ${endpoint.kind}`, "wo-kicker");
+        kind.style.color = KINDS[endpoint.kind][1];
+        const button = control(label(endpoint), () => inspect(endpoint));
+        button.className = "wo-endpoint";
+        detail.append(kind, button);
+      }
+      if (pinned.probabilities)
+        detail.append(linkProbabilities(pinned.probabilities));
       return;
     }
     const name = label(node);
-    caption.textContent = name.length > 32 ? `${name.slice(0, 31)}…` : name;
-    caption.setAttribute("x", node.x);
-    caption.setAttribute("y", node.y - 16);
-    const kind = el("p", node.kind, "wo-kicker");
-    kind.style.color = KINDS[node.kind][1];
-    detail.prepend(
-      control("Close panel ×", () => {
-        select(null);
-        picker.focus();
-      }),
-    );
-    detail.append(kind, el("h3", name));
+    const heading = el("h3", name);
+    heading.tabIndex = -1;
+    detail.append(heading);
     const route =
       node.kind === "takeaway"
         ? "graph"
@@ -466,27 +671,38 @@ export function renderOverview(graph, takeawayProperties, linkProbabilities) {
       action.append(link);
       detail.append(action);
     }
-    if (node.kind === "takeaway") detail.append(takeawayProperties(node));
+    if (node.kind === "takeaway") {
+      const properties = el("details");
+      properties.append(
+        el("summary", "Takeaway properties"),
+        takeawayProperties(node),
+      );
+      detail.append(properties);
+    }
     detail.append(el("p", `${incident.size} visible relationships`, "wo-note"));
     if (incident.size) {
       const list = el("ul");
-      for (const { a, b, relation, probabilities } of incident) {
-        const other = a === node ? b : a;
-        const item = el("li");
-        item.append(
-          el(
-            "p",
-            `${relation} ${a === b ? "↻" : a === node ? "→" : "←"} ${other.kind}`,
-            "wo-note",
-          ),
-          control(label(other), () => {
-            select(other, true);
-            picker.focus();
-          }),
+      for (const edge of incident) {
+        const other = edge.a === node ? edge.b : edge.a;
+        const direction =
+          edge.a === edge.b
+            ? "Self-link"
+            : edge.a === node
+              ? "Outgoing"
+              : "Incoming";
+        const row = el("li");
+        const button = control(
+          null,
+          () => inspect(edge),
+          `${direction}: ${relationName(edge)} · ${label(other)}`,
         );
-        if (a.kind === "takeaway" && b.kind === "takeaway")
-          item.append(linkProbabilities(probabilities));
-        list.append(item);
+        button.className = "wo-row";
+        button.append(
+          el("span", `${direction} · ${relationName(edge)}`, "wo-note"),
+          el("span", label(other)),
+        );
+        row.append(button);
+        list.append(row);
       }
       detail.append(list);
     }
@@ -498,9 +714,44 @@ export function renderOverview(graph, takeawayProperties, linkProbabilities) {
       });
   }
 
+  function relationName(edge) {
+    const words = edge.relation.toLowerCase().replaceAll("_", " ");
+    return words.charAt(0).toUpperCase() + words.slice(1);
+  }
+
+  function scheduleLabels() {
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = null;
+      if (!map.isConnected) return;
+      const edge = hoveredEdge ?? (selected?.a ? selected : null);
+      caption.style.display = edge ? "" : "none";
+      let reserved;
+      if (edge) {
+        const { x, y, angle } = edge.mid;
+        caption.setAttribute(
+          "transform",
+          `translate(${x} ${y}) scale(${1 / screenScale()})`,
+        );
+        verb.textContent = relationName(edge);
+        arrow.setAttribute("transform", `rotate(${angle})`);
+        const rect = caption.getBoundingClientRect();
+        const origin = map.getBoundingClientRect();
+        reserved = {
+          left: rect.left - origin.left - 3,
+          top: rect.top - origin.top - 3,
+          right: rect.right - origin.left + 3,
+          bottom: rect.bottom - origin.top + 3,
+        };
+      }
+      drawNodeLabels(labels, map, labelOrder, reserved, measure);
+    });
+  }
+
   function setCamera(next) {
     camera = next;
     map.setAttribute("viewBox", `${next.x} ${next.y} ${next.w} ${next.h}`);
+    scheduleLabels();
   }
   function fit() {
     const box = bounds(shown, 37);
@@ -614,6 +865,7 @@ export function renderOverview(graph, takeawayProperties, linkProbabilities) {
       if (drag?.id === pointerId) drag = undefined;
     });
   }
+  new ResizeObserver(scheduleLabels).observe(map);
   refresh();
   fit();
   return root;
