@@ -1,6 +1,6 @@
 # Session graph pilot: five sessions, one project
 
-**Historical proposal, not the current implementation.** See [How a Pi session becomes a Weft memory](memory-pipeline.md) for the actual pipeline, database and graph. The original pilot question was: Can Pi answer “What changed between these sessions?” and point to the original evidence on both sides? Correctly saying “no later resolution found” counts as useful behavior.
+**Historical proposal, not the current implementation.** See [How a reviewed session becomes a Weft memory](memory-pipeline.md) for the actual pipeline, database and graph. The original pilot question was: Can Pi answer “What changed between these sessions?” and point to the original evidence on both sides? Correctly saying “no later resolution found” counts as useful behavior.
 
 ## Inputs and boundary
 

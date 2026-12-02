@@ -2,7 +2,7 @@
 
 Exploratory PRs are welcome. You don’t need to open an issue first: keep the first experiment small and tell reviewers what you want to learn. Flag changes to what Weft stores, sends to an external model, or treats as evidence early in the PR.
 
-- **Start with a concrete memory problem.** What should Pi be able to recover, and what would count as a useful answer?
+- **Start with a concrete memory problem.** What should a future collaborator be able to recover, and what would count as a useful answer?
 - **Keep the path to the source intact.** A takeaway is a pointer, not proof. Make it easy to inspect the original messages and distinguish what someone planned, reported, or verified.
 - **Use synthetic examples in tests and PRs.** Keep real transcripts, databases, and run outputs private. Put scratch data in Git-ignored `.local/`. Selecting a session is not permission to upload it: review the prepared text and obtain approval before sending it to an external model.
 

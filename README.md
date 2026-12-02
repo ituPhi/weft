@@ -1,6 +1,6 @@
 # Weft
 
-Weft is local project memory for coding agents. It turns reviewed Pi sessions and local OpenCode exports into takeaways linked to their source messages. Inspect the shared graph in a browser or query it from [Pi](https://pi.dev/).
+Weft is local project memory for coding agents. Its import pipeline and graph are independent of the harness that produced a session. The current source readers turn Pi sessions and local OpenCode exports into takeaways linked to their source messages. Inspect the shared graph in a browser or query it from [Pi](https://pi.dev/).
 
 ## First retrieval benchmark
 

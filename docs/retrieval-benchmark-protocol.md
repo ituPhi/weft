@@ -1,4 +1,4 @@
-# Run a blind Pi retrieval comparison
+# Run a blind retrieval comparison
 
 Benchmarks are on demand, not a prerequisite for changing Weft. Run only the comparison the user asks for:
 
@@ -11,9 +11,13 @@ There is no fixed question set or required number of runs. The notes below descr
 
 Before running either arm, write down the exact neutral question, the expected facts, the original entries supporting them, and anything the record does **not** establish. For example, a merged PR is not a verified deployment. Do not mention tools or request citations in one arm but not the other.
 
-Make one immutable set of reviewed inputs: project source, any relevant frontend/worktree source, project skills, and historical transcripts from before the trial. Build the treatment DB from approved sources and close it before copying. Record the snapshot revisions or hashes, session selection, DB schema and counts, Pi version, model, reasoning level, and search settings. Keep private inputs, transcripts, credentials, and per-run outputs out of Git. Obtain approval for the material the model may see in **either** arm.
+Make one immutable set of reviewed inputs: project source, any relevant frontend/worktree source, project skills, and historical transcripts from before the trial. Build the treatment DB from approved sources and close it before copying. Record the snapshot revisions or hashes, session selection, DB schema and counts, harness name and version, model, reasoning level, and search settings. Keep private inputs, transcripts, credentials, and per-run outputs out of Git. Obtain approval for the material the model may see in **either** arm.
 
-## 2. Give each Pi its own reading room
+## 2. Isolate the two sessions
+
+Use the same harness in both arms. Give each session its own private output directory and access to the same frozen evidence, but not to the other session’s history.
+
+### Pi configuration used in benchmark 01
 
 Benchmark 01 used Linux Bubblewrap (`bwrap`), not separate tabs as an isolation mechanism. The same staged source snapshots were mounted at the same paths in both arms. They were not full Git clones. Ten prepared transcripts were mounted read-only under `~/.pi/agent/sessions/original-project/`. Each Pi got a **fresh, empty private session-output directory**, including on retries. Do not mount the enclosing experiment directory, host Pi history, answer key, other arm, or host-control sockets. The control is allowed to search the original transcripts with `bash`: that is the baseline, not contamination.
 
@@ -32,8 +36,8 @@ Pin the same `--model` and `--thinking` in both. Set `WEFT_CAPTURE=0`; on the tr
 ## 3. Preflight before spending a scored turn
 
 - Put a harmless marker in each private output directory. From each sandbox, verify its own marker is readable and the other marker is unreadable at both its host and sandbox paths. Verify that both arms can read the same fixtures, and the control cannot open the experiment DB.
-- Record `pi.getActiveTools()` at session start in both arms. Diff those lists: the sole extra tool must be `weft_query`. `getAllTools()` lists registered tools, which may not be callable. Confirm the control has no Weft skill either.
-- In a **disposable treatment session**, invoke `text(await tools.weft_query({cypher: "MATCH (t:Takeaway) RETURN count(t) AS n"}))` through Pi’s `codemode`. Compare the result to the expected DB count. A direct Node query only tests the database, not the agent’s tool path.
+- Compare the tools each agent can actually call. For a no-Weft control, only the treatment should have the Weft tool and skill. For example, in Pi use `pi.getActiveTools()`, not `getAllTools()`, which also lists tools that may not be callable.
+- In a **disposable treatment session**, have the agent query `MATCH (t:Takeaway) RETURN count(t) AS n` through its configured Weft interface. Compare the result to the expected DB count. A direct Node query only tests the database, not the agent’s tool path.
 - Discard the diagnostic sessions. Do not reuse a directory containing their prompts, tool results, or answers. Treat a failed check as an invalid setup, not as a benchmark result.
 
 ## 4. Run and score

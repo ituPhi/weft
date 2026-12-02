@@ -1,6 +1,6 @@
 # How a reviewed session becomes a Weft memory
 
-**You choose the conversations. Weft judges every eligible cross-session takeaway pair. It saves a takeaway relationship only when the judge finds support in the cited messages.** A fresh Pi session can follow a takeaway’s citations even if it has no relationship to another takeaway.
+**You choose the conversations. Weft judges every eligible cross-session takeaway pair. It saves a takeaway relationship only when the judge finds support in the cited messages.** You can follow a takeaway’s citations even when it has no relationship to another takeaway.
 
 ## One question, three notebooks
 
@@ -137,7 +137,7 @@ These are individual scripts, not one automatic job. From the repo root, use Nod
    node scripts/classify-takeaways.mjs "$run/$id/takeaways.json" "$transcript" > "$run/$id/classified.json"
    ```
 
-   **Coming from v3 or older?** Use a fresh run and re-extract from the approved transcript; old extractions lack the new fields. Use `WEFT_USAGE_LOG="$run/usage.jsonl"` in the environment to track model calls. Do not infer scores from old `kind` labels. To preserve your previous database, export `WEFT_DB_PATH="$PWD/.local/backfill-experiment.lbdb"` before import and use that absolute path when launching Pi.
+   **Coming from v3 or older?** Use a fresh run and re-extract from the approved transcript; old extractions lack the new fields. Use `WEFT_USAGE_LOG="$run/usage.jsonl"` in the environment to track model calls. Do not infer scores from old `kind` labels. To preserve your previous database, export `WEFT_DB_PATH="$PWD/.local/backfill-experiment.lbdb"` before import and use that same database path when inspecting the results.
 
 4. **Judge every eligible cross-session pair.** We removed the model selector: it saved calls, but a skipped pair was indistinguishable from a rejected one in the graph. Within the manifest batch, compare A to B exactly once when they are from different sessions and A’s last cited message is strictly earlier than B’s first. Ties and overlapping citation windows are excluded. There is no shortlist or similarity threshold. This costs one decision per eligible pair (quadratic in the worst case).
 
@@ -162,7 +162,7 @@ These are individual scripts, not one automatic job. From the repo root, use Nod
 
 **Adding entry order to a v4 database?** With all database users stopped, copy the v4 file to a new path and run the same import against that copy with `--upgrade-v4` appended. This upgrades to the current schema without changing existing takeaways. For a schema-v5 copy, use `--upgrade-v5` instead. Schema v6 adds `SUPERSEDES` and `CONFLICTS_WITH`; upgrading does not rerun the judge. Reimport each matching run with its original Pi session files to backfill order; sessions not reimported and live-capture-only entries have no links.
 
-**Which passage does Pi see?** Pi reads `Session.passage` from the database, not the newest JSON on disk. In a manually consolidated run, `result.json` contains the post-link passage. In a Sol-first run without consolidation, `Session.passage` is empty. Our first experiment also kept an original result and a later revision: when the run contains one `after-links-*` directory, the importer uses its `<sessionId>.json` passages instead. Reimport to refresh them. Multiple revision directories are rejected rather than guessed.
+**Which passage is stored?** Read `Session.passage` from the database, not the newest JSON on disk. In a manually consolidated run, `result.json` contains the post-link passage. In a Sol-first run without consolidation, `Session.passage` is empty. Our first experiment also kept an original result and a later revision: when the run contains one `after-links-*` directory, the importer uses its `<sessionId>.json` passages instead. Reimport to refresh them. Multiple revision directories are rejected rather than guessed.
 
 For a worked example showing exactly which pairs each stage accepted or rejected, see the [live linking experiment record](linking-experiments.md).
 
@@ -179,7 +179,7 @@ flowchart TD
     T -->|ANSWERS / CORRECTS / ADDS_DETAIL / SUPERSEDES / CONFLICTS_WITH / REPEATS| P["Earlier takeaway"]
 ```
 
-For a broad handoff, start with the passage if present; otherwise inspect the session’s takeaways. For a specific question, Pi can search takeaways directly. In either case, follow `CITES` and **read the entry text before citing it**. Two takeaways pointing to the same entry are one source, not two witnesses. An assistant saying “the worktree was clean” supports _the handoff reported a clean worktree_, not _the worktree is clean today_.
+For a broad handoff, start with the passage if present; otherwise inspect the session’s takeaways. For a specific question, search the takeaways directly. In either case, follow `CITES` and **read the entry text before citing it**. Two takeaways pointing to the same entry are one source, not two witnesses. An assistant saying “the worktree was clean” supports _the handoff reported a clean worktree_, not _the worktree is clean today_.
 
 In v5, follow an outgoing `PREVIOUS` edge for the entry before a citation and an incoming one for the entry after it. These are neighbors on the reviewed timeline, not necessarily consecutive raw records. Treat neighbors as context, not as entries the takeaway originally cited.
 

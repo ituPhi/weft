@@ -1,5 +1,7 @@
 # Weft agent shortcuts
 
+Weft’s core is independent of the agent and its harness. The harness that produced a session need not be the one importing or reading it. Describe shared behavior in terms of reviewed sessions, project memory, and evidence. Name a harness when documenting its source format, integration commands, or an observed result.
+
 - Build (Node 24+, pnpm 10): `pnpm install --frozen-lockfile && pnpm run build`
 - Static checks: `pnpm run check`
 - Tests (after building): `node --test tests/*.test.mjs`
