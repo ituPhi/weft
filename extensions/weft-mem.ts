@@ -7,6 +7,7 @@ import {
   memoryForCwd,
   memorySkill,
   runMemoryQuery,
+  semanticSearchStatus,
 } from "../lib/memory-query.mjs";
 
 const endpoint = "http://127.0.0.1:3847/messages";
@@ -16,7 +17,7 @@ export default function weftMem(pi: ExtensionAPI) {
   pi.on("resources_discover", () => ({ skillPaths: [skill] }));
   pi.on("before_agent_start", (event) => {
     event.systemPromptOptions.promptGuidelines.push(
-      `Weft semantic search is ${process.env.WEFT_SEMANTIC_SEARCH === "1" ? "enabled" : "disabled"} in this session.`,
+      semanticSearchStatus(),
       "For prior project work, read the weft-memory skill before querying Weft (call weft_query({}) if file reading is unavailable); only cite evidence you actually read.",
     );
   });
@@ -25,7 +26,7 @@ export default function weftMem(pi: ExtensionAPI) {
     label: "Query Weft memory",
     exposure: "codemode",
     description:
-      "Pass cypher for a local read-only MATCH, query for opt-in semantic search (sends the question to OpenAI), evidenceFor for local project-scoped citations by takeaway ID, or no arguments for the memory skill.",
+      "Pass cypher for a local read-only MATCH, query for semantic search when available (sends the question to OpenAI), evidenceFor for local project-scoped citations by takeaway ID, or no arguments for the memory skill.",
     parameters: Type.Object({
       cypher: Type.Optional(Type.String()),
       query: Type.Optional(Type.String()),

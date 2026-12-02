@@ -6,10 +6,13 @@ import { join } from "node:path";
 import test from "node:test";
 import register from "../extensions/weft-mem.ts";
 
-test("semantic search shares the existing memory tool and requires explicit opt-in", async (t) => {
+test("Pi reports semantic availability and fails closed without embedding calls", async (t) => {
   const registered = [];
+  const handlers = new Map();
   register({
-    on() {},
+    on(name, handler) {
+      handlers.set(name, handler);
+    },
     registerTool(tool) {
       registered.push(tool);
     },
@@ -22,19 +25,39 @@ test("semantic search shares the existing memory tool and requires explicit opt-
     registered[0].execute("test", args, undefined, undefined, {
       cwd: process.cwd(),
     });
-  const old = process.env.WEFT_SEMANTIC_SEARCH;
-  delete process.env.WEFT_SEMANTIC_SEARCH;
-  t.after(() => {
-    if (old === undefined) delete process.env.WEFT_SEMANTIC_SEARCH;
-    else process.env.WEFT_SEMANTIC_SEARCH = old;
+  for (const key of ["WEFT_SEMANTIC_SEARCH", "OPENAI_API_KEY"]) {
+    const old = process.env[key];
+    delete process.env[key];
+    t.after(() => {
+      if (old === undefined) delete process.env[key];
+      else process.env[key] = old;
+    });
+  }
+  const fetch = t.mock.method(globalThis, "fetch", async () => {
+    throw new Error("Unexpected network call");
   });
-  assert.match((await call({})).content[0].text, /weft-memory/);
+  const help = async () => (await call({})).content[0].text;
+  assert.match(await help(), /weft-memory/);
+  assert.match(await help(), /unavailable without OPENAI_API_KEY.*cypher/i);
+  await assert.rejects(call({ query: "question" }), /OPENAI_API_KEY.*cypher/);
+  process.env.OPENAI_API_KEY = "mock-key";
+  assert.match(await help(), /semantic search is enabled/i);
+  const promptGuidelines = [];
+  handlers.get("before_agent_start")({
+    systemPromptOptions: { promptGuidelines },
+  });
+  assert.match(promptGuidelines.join("\n"), /semantic search is enabled/i);
   await assert.rejects(
     call({ query: "question", cypher: "MATCH (t) RETURN t" }),
     /one mode/,
   );
-  await assert.rejects(call({ query: "question" }), /disabled/);
+  for (const setting of ["0", "invalid", ""]) {
+    process.env.WEFT_SEMANTIC_SEARCH = setting;
+    assert.match(await help(), /semantic search is disabled/i);
+    await assert.rejects(call({ query: "question" }), /disabled/);
+  }
   await assert.rejects(call({ cypher: "CREATE (:Example)" }), /one MATCH/);
+  assert.equal(fetch.mock.callCount(), 0);
 });
 
 test("capture requires repository memory and keeps the original session cwd", async (t) => {

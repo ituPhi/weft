@@ -21,7 +21,7 @@ Check `git --version`, `node --version` (24+), `pnpm --version` (10.x), and Git 
 
 ```sh
 (cd "$WEFT_ROOT" && pnpm install --frozen-lockfile && pnpm run build)
-(cd "$TARGET" && node "$WEFT_ROOT/scripts/weft.mjs" init)
+(cd "$TARGET" && unset WEFT_DB_PATH WEFT_PROJECT && node "$WEFT_ROOT/scripts/weft.mjs" init)
 ```
 
 Stop on error. Plain `init` creates or checks `<git-common-dir>/weft/memory.lbdb`; it doesn't reset or migrate an existing database. Linked worktrees share that file. If a version mismatch or lock is reported, leave it alone and show the error. Upgrades need a backup and a separate decision.
@@ -41,7 +41,9 @@ JS
 )
 ```
 
-Report the actual DB path and takeaway count. Any agent can run the local check above. For browser access, run `node "$WEFT_ROOT/scripts/weft.mjs" inspect` from the target without a scratch override.
+Report the actual DB path and takeaway count. Any agent can run the local check above. For local browser access, run `(cd "$TARGET" && unset WEFT_DB_PATH WEFT_PROJECT && node "$WEFT_ROOT/scripts/weft.mjs" inspect)`.
+
+**Search privacy (Pi and OpenCode):** Semantic search is on by default when `OPENAI_API_KEY` is available. It sends the search text to OpenAI only if there are indexed takeaways to search. With none, Weft returns no hits and reports coverage (0 indexed out of 0 total in a new database) without embedding the question. Launch with `WEFT_SEMANTIC_SEARCH=0` to disable query embeddings. Cypher and citation lookups are local, but in-session tool results, including excerpts, may go to the agent’s configured model. The shell count check above does not make a model call.
 
 **OpenCode only:** If the user wants in-session queries, offer the [read-only OpenCode plugin](../README.md#query-memory-from-opencode). An optional end-to-end check in a fresh session uses the user's configured model; don't claim the tool worked unless you saw its result. Installing it does not import or capture conversations. Use [offline export and import](memory-pipeline.md#import-a-local-opencode-export) separately to add reviewed evidence.
 
@@ -49,7 +51,7 @@ Report the actual DB path and takeaway count. Any agent can run the local check 
 
 ```sh
 (cd "$TARGET" && unset WEFT_DB_PATH WEFT_PROJECT && \
-  WEFT_CAPTURE=0 WEFT_SEMANTIC_SEARCH=0 pi \
+  WEFT_CAPTURE=0 WEFT_LIVE_CAPTURE=0 pi \
   --tools +codemode,+weft_query -e builtin:codemode -e "$WEFT_ROOT/extensions/weft-mem.ts")
 ```
 

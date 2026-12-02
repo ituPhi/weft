@@ -17,14 +17,19 @@ From the repo whose memory you want to query, set `WEFT_ROOT` to your Weft check
 
 ```sh
 WEFT_ROOT=/absolute/path/to/weft
-node "$WEFT_ROOT/scripts/weft.mjs" init
-WEFT_CAPTURE=0 pi \
-  --no-extensions --no-mcp \
-  --tools codemode,weft_query \
-  --no-skills --skill "$WEFT_ROOT/extensions/skills/weft-memory/SKILL.md" \
-  --no-prompt-templates \
-  -e builtin:codemode \
-  -e "$WEFT_ROOT/extensions/weft-mem.ts"
+(
+  unset WEFT_DB_PATH WEFT_PROJECT
+  node "$WEFT_ROOT/scripts/weft.mjs" init || exit
+  WEFT_CAPTURE=0 WEFT_LIVE_CAPTURE=0 WEFT_SEMANTIC_SEARCH=0 pi \
+    --no-extensions --no-mcp \
+    --tools codemode,weft_query \
+    --no-skills --skill "$WEFT_ROOT/extensions/skills/weft-memory/SKILL.md" \
+    --no-prompt-templates \
+    -e builtin:codemode \
+    -e "$WEFT_ROOT/extensions/weft-mem.ts"
+)
 ```
+
+Ask Pi to count takeaways with `weft_query({cypher: "MATCH (t:Takeaway) RETURN count(t) AS n"})`. Zero is valid for an empty repo database. This checks the integration only if you see the tool result, and uses Pi’s configured model. For a model-free check, use the [setup guide](docs/agent-setup.md#3-verify-and-hand-off).
 
 See [README](README.md) for setup, the [pipeline guide](docs/memory-pipeline.md) for imports, the [benchmark protocol](docs/retrieval-benchmark-protocol.md) for controlled comparisons, and [CONTRIBUTING.md](CONTRIBUTING.md) for PR and data-handling guidance.

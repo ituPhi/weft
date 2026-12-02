@@ -14,7 +14,12 @@ const script = (name) =>
 test("OpenCode reads imported Pi evidence from the session checkout only", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "weft-opencode-query-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
-  for (const key of ["WEFT_DB_PATH", "WEFT_PROJECT", "WEFT_SEMANTIC_SEARCH"]) {
+  for (const key of [
+    "WEFT_DB_PATH",
+    "WEFT_PROJECT",
+    "WEFT_SEMANTIC_SEARCH",
+    "OPENAI_API_KEY",
+  ]) {
     const previous = process.env[key];
     delete process.env[key];
     t.after(() => {
@@ -87,9 +92,29 @@ test("OpenCode reads imported Pi evidence from the session checkout only", async
     cwd: repo,
   });
 
-  const { tool } = await plugin();
+  const integration = await plugin();
+  const { tool } = integration;
+  const question = "What did we decide?";
+  const vector = [1, ...Array(1535).fill(0)];
+  const fetch = t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(url, "https://api.openai.com/v1/embeddings");
+    assert.equal(options.headers.authorization, "Bearer mock-key");
+    assert.deepEqual(JSON.parse(options.body).input, [question]);
+    return Response.json({
+      model: "text-embedding-3-small",
+      data: [{ index: 0, embedding: vector }],
+    });
+  });
   const call = (args, directory = nested) =>
     tool.weft_query.execute(args, { directory, worktree: repo });
+  assert.match(await call({}), /unavailable without OPENAI_API_KEY.*cypher/i);
+  await assert.rejects(call({ query: question }), /OPENAI_API_KEY.*cypher/);
+  process.env.OPENAI_API_KEY = "mock-key";
+  const system = [];
+  await integration["experimental.chat.system.transform"]({}, { system });
+  assert.match(system.join("\n"), /semantic search is enabled/i);
+  assert.match(system.join("\n"), /load the weft-memory skill/);
+  assert.match(await call({}), /semantic search is enabled/i);
   const lookup = { cypher: "MATCH (t:Takeaway) RETURN t.id AS id" };
   const [{ id: takeawayId }] = JSON.parse(await call(lookup)).rows;
   const evidence = { evidenceFor: [takeawayId] };
@@ -117,9 +142,24 @@ test("OpenCode reads imported Pi evidence from the session checkout only", async
     ).rows,
     [{ text }],
   );
-  process.env.WEFT_SEMANTIC_SEARCH = "1";
-  assert.match(await call({}), /semantic search is disabled/i);
-  await assert.rejects(call({ query: "What did we decide?" }), /disabled/i);
-  process.env.WEFT_DB_PATH = join(repo, ".git/weft/memory.lbdb");
-  await assert.rejects(call(evidence, other), /unset/i);
+  assert.equal(fetch.mock.callCount(), 0);
+  const result = JSON.parse(await call({ query: question }));
+  assert.equal(result.indexed, 1);
+  assert.equal(result.total, 1);
+  assert.equal(result.hits[0].takeawayId, takeawayId);
+  assert.deepEqual(JSON.parse(await call({ query: question }, other)), {
+    indexed: 0,
+    total: 0,
+    hits: [],
+  });
+  assert.equal(fetch.mock.callCount(), 1);
+
+  for (const key of ["WEFT_DB_PATH", "WEFT_PROJECT"]) {
+    process.env[key] =
+      key === "WEFT_DB_PATH" ? join(repo, ".git/weft/memory.lbdb") : repo;
+    await assert.rejects(call(evidence, other), /unset/i);
+    await assert.rejects(call({ query: question }), /unset/i);
+    delete process.env[key];
+  }
+  assert.equal(fetch.mock.callCount(), 1);
 });

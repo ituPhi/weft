@@ -2,6 +2,15 @@
 
 Weft is local project memory for coding agents. Its import pipeline and graph are independent of the harness that produced a session. The current source readers turn Pi sessions and local OpenCode exports into takeaways linked to their source messages. Inspect the shared graph in a browser or query it from [Pi](#query-memory-from-pi) or [OpenCode](#query-memory-from-opencode).
 
+| Operation                                         | What leaves your machine?                                                                                                                                                                                        |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Offline import or graph inspection in the browser | Nothing. The importer and inspector operate locally.                                                                                                                                                             |
+| In-agent Cypher or citation lookup                | Weft reads the database locally, but the harness may send returned rows or cited excerpts to the agent’s configured model.                                                                                       |
+| In-agent semantic search                          | On by default when `OPENAI_API_KEY` is available. When there are indexed takeaways to search, Weft sends the search text to OpenAI for embedding. The harness may also send search results to the agent’s model. |
+| Generate memory from real sessions                | After approval, reviewed inputs go to OpenAI for extraction, classification, embedding and relationship judgments.                                                                                               |
+
+Set `WEFT_SEMANTIC_SEARCH=0` before launching Pi or OpenCode to disable query embeddings. This does not stop the harness from sending tool results to its model. Use the local browser inspector to read excerpts without putting them in an agent conversation.
+
 ## First retrieval benchmark
 
 Both fresh Pi sessions answered the same question correctly. With Weft, Pi cited **four original messages** (vs. zero without Weft), recovered more detail about what was tested, and answered in **35.5 s vs. 44.2 s**. The reported cost of the answer was **$0.047 vs. $0.094**.
@@ -38,7 +47,7 @@ pnpm run weft init
 
 This creates an empty database for the current Git repo. To populate it, follow the [memory pipeline guide](docs/memory-pipeline.md): select and review Pi sessions or [local OpenCode exports](docs/memory-pipeline.md#import-a-local-opencode-export), generate cited takeaways, then import the graph. To see [how similar takeaways become linked](docs/memory-pipeline.md#how-similar-takeaways-become-linked), follow a takeaway from its embedding through local similarity ranking to the evidence check. Takeaways are useful even if no pair qualifies for a link. After import, [browse the evidence in your browser](#inspect-memory-in-a-browser) or query it from [Pi](#query-memory-from-pi) or [OpenCode](#query-memory-from-opencode). None of these require the capture server.
 
-The database stays local. The pipeline’s model steps send reviewed text to OpenAI only after approval; inspecting the graph and following citations do not. Keep exports, transcripts, and run outputs private under Git-ignored `.local/` directories; set `umask 077` before creating them.
+The database stays local. The pipeline’s model steps send reviewed text to OpenAI only after approval. Reading a citation in the browser inspector is local; asking an agent to read it may put the excerpt into its model context. Keep exports, transcripts, and run outputs private under Git-ignored `.local/` directories; set `umask 077` before creating them.
 
 To import OpenCode conversations, [export multiple sessions in batches](docs/memory-pipeline.md#export-multiple-sessions-at-once) with `node scripts/export-opencode-batches.mjs PROJECT NEW_OUTPUT`, review and redact the prepared transcripts, then use the same backfill and import as for Pi. A batch can mix both sources from the same exact checkout. The OpenCode query plugin only reads memory; it does not capture sessions. See the [OpenCode export steps](docs/memory-pipeline.md#import-a-local-opencode-export) for the preparation command and manifest.
 
@@ -50,9 +59,13 @@ Plain `init` creates a schema-v9 database but does not upgrade existing ones. Fo
 
 ## Developer experiment: smoke-test the capture server
 
-Run `pnpm run dev` to build Weft and start the capture server on `127.0.0.1:3847` (override with `WEFT_PORT`). To start capture for another initialized Git repo, run `node /absolute/path/to/weft/dist/index.js` from that repo.
+Use an initialized disposable Git repo: this test writes a synthetic entry into its memory. Build Weft with `pnpm run build` in the Weft checkout. From the disposable repo, start the server on `127.0.0.1:3847`:
 
-From another terminal, run this twice:
+```sh
+(unset WEFT_DB_PATH WEFT_PROJECT WEFT_PORT; node /absolute/path/to/weft/dist/index.js)
+```
+
+From the same disposable repo in another terminal, run this twice:
 
 ```sh
 curl -sS http://127.0.0.1:3847/messages \
@@ -60,7 +73,7 @@ curl -sS http://127.0.0.1:3847/messages \
   -d "$(node -e 'console.log(JSON.stringify({sessionId:"demo",entryId:"1",project:process.cwd(),role:"user",timestamp:"2026-01-01T00:00:00Z",text:"Hello, Weft"}))')"
 ```
 
-Both requests should return `{"ok":true}`. Inspect the database from the repo root with the matching LadybugDB CLI (`lbug` 0.22.3):
+Both requests should return `{"ok":true}`. Stop the capture server with Ctrl+C and wait for it to exit before opening the database with the matching LadybugDB CLI (`lbug` 0.22.3). From the same repo:
 
 ```sh
 lbug --read_only "$(git rev-parse --path-format=absolute --git-common-dir)/weft/memory.lbdb" <<'CYPHER'
@@ -72,7 +85,7 @@ LIMIT 10;
 CYPHER
 ```
 
-The `demo` session should have one row: the first write wins for each `(sessionId, entryId)` pair. Rerun the command to check for new writes.
+The `demo` session should have one row: the first write wins for each `(sessionId, entryId)` pair.
 
 ## Inspect memory in a browser
 
@@ -113,7 +126,7 @@ Install Weft’s dependencies with `pnpm install --frozen-lockfile` in the Weft 
 
 Start a **new** OpenCode session in that project (without `--pure`). Ask it to call `weft_query` with `{"cypher":"MATCH (t:Takeaway) RETURN count(t) AS n"}`. Zero is valid for a newly initialized repository. To verify an actual claim, find a relevant takeaway with `MATCH (t:Takeaway) RETURN t.id, t.text LIMIT 5`, then call `weft_query` with `{"evidenceFor":["<returned takeaway ID>"]}` and inspect the cited session, entry and excerpt. Empty arguments return the shared memory guide.
 
-The plugin resolves memory from the session directory, including linked worktrees. It rejects scratch database overrides: unset `WEFT_DB_PATH` and `WEFT_PROJECT` before launching. It supports local Cypher and evidence lookup only, regardless of `WEFT_SEMANTIC_SEARCH`. It does not write memory, capture turns, or contact a model. Tool results enter the OpenCode conversation and may be sent to the agent's configured model. To verify the integration without model credentials, run the [isolated runtime smoke test](tests/opencode-query-smoke/README.md) for OpenCode 1.18.27.
+The plugin resolves memory from the session directory, including linked worktrees. It rejects scratch database overrides: unset `WEFT_DB_PATH` and `WEFT_PROJECT` before launching. Cypher and evidence lookups are local. [Semantic search](#semantic-search-in-pi-and-opencode) is on by default when `OPENAI_API_KEY` is available; set `WEFT_SEMANTIC_SEARCH=0` before launching to disable query embeddings. The plugin does not write memory or capture turns. Tool results enter the OpenCode conversation and may be sent to the agent's configured model. To verify the integration without model credentials, run the [isolated runtime smoke test](tests/opencode-query-smoke/README.md) for OpenCode 1.18.27.
 
 ## Query memory from Pi
 
@@ -121,15 +134,16 @@ From the repository whose memory you want to read, launch Pi with the extension 
 
 ```sh
 WEFT_ROOT=/absolute/path/to/weft
-WEFT_CAPTURE=0 pi --no-extensions --tools +codemode,+weft_query \
-  -e builtin:codemode -e "$WEFT_ROOT/extensions/weft-mem.ts"
+(unset WEFT_DB_PATH WEFT_PROJECT; WEFT_CAPTURE=0 WEFT_LIVE_CAPTURE=0 pi \
+  --no-extensions --tools +codemode,+weft_query \
+  -e builtin:codemode -e "$WEFT_ROOT/extensions/weft-mem.ts")
 ```
 
 The extension also loads the Weft memory skill. `weft_query` is a Pi tool used through codemode, not a shell command. For a smoke test try `text(await tools.weft_query({cypher: "MATCH (t:Takeaway) RETURN count(t) AS n"}))` in codemode. In Cypher mode it accepts one `MATCH` query, opens the current repository’s initialized database read-only for each call, and returns up to 50 rows within a 24 KB row-data budget. Override the file with `WEFT_DB_PATH`. Keep `WEFT_CAPTURE=0` for normal use.
 
-## Optional semantic search
+## Semantic search in Pi and OpenCode
 
-**Embedding new takeaways is required; embedding a search question is optional.** Approved backfill sends each generated takeaway’s text (not its citations or transcript) to OpenAI `text-embedding-3-small` before import. The offline importer rejects a batch if any takeaway lacks a valid 1,536-dimensional embedding matching its text. There is no automatic upload or rewrite of existing databases. With `OPENAI_API_KEY` available, set `WEFT_SEMANTIC_SEARCH=1` when launching Pi to enable `weft_query({query: "Did anonymous users lose their work?"})`. No change to the Pi tool allowlist is needed. This mode sends the search question to OpenAI; Weft does not persist it. Pi session logging is separate.
+**Embedding new takeaways is required; embedding a search question is optional.** Approved backfill sends each generated takeaway’s text (not its citations or transcript) to OpenAI `text-embedding-3-small` before import. The offline importer rejects a batch if any takeaway lacks a valid 1,536-dimensional embedding matching its text. There is no automatic upload or rewrite of existing databases. Both integrations enable semantic lookup by default when a nonblank `OPENAI_API_KEY` is available to the harness. With indexed takeaways, `weft_query({query: "Did anonymous users lose their work?"})` sends that search text to OpenAI for embedding. Results report `indexed` and `total` for the project; an empty project returns no hits and `indexed: 0, total: 0`. If nothing is indexed, Weft returns the coverage without embedding the question (semantic mode still requires the key). Starting a session does not embed a question. Weft does not persist the search text; harness logging is separate. Set `WEFT_SEMANTIC_SEARCH=0` before launch to opt out. Local Cypher and citation lookups do not need an embedding key, though their results may appear in the agent’s model context.
 
 To repair an older database containing unembedded takeaways, put only the approved IDs in a JSON array (for example `["demo/takeaway-1"]`), then run:
 
@@ -137,7 +151,13 @@ To repair an older database containing unembedded takeaways, put only the approv
 node --env-file-if-exists=.env scripts/index-takeaways.mjs .local/approved-ids.json
 ```
 
-For an existing schema-v6 database, stop writers and reimport a matching run against a backup copy with `--upgrade-v6` before indexing. New databases use v9 directly. No `INSTALL vector` is needed for this exact-search implementation.
+For an existing schema-v6 database, stop writers, make a backup, and test the upgrade by reimporting a matching run into a copy of the database. Set `RUN_DIR` to that run and `DB_COPY` to the database copy, then run from the Weft checkout:
+
+```sh
+node scripts/import-session-graph.mjs "$RUN_DIR" "$DB_COPY" --upgrade-v6
+```
+
+Verify the imported sessions and citations before using the upgraded copy, and index any remaining unembedded takeaways only with approval. New databases use v9 directly. No `INSTALL vector` is needed for this exact-search implementation.
 
 Normal scope is the Git common directory resolved from Pi’s working directory. The original checkout path remains on `Session.cwd`. For legacy or synthetic fixtures only, set `WEFT_DB_PATH` and `WEFT_PROJECT` explicitly to query a particular file and stored project. Hits are starting points: pass one to five chosen IDs to `weft_query({evidenceFor: [hit.takeawayId]})` for local, project-scoped cited excerpts. This mode needs neither embeddings nor an API key. Raw `cypher` remains available for exploration.
 
@@ -147,13 +167,22 @@ This unfinished experiment is for deliberate development tests only. Do not enab
 
 ## Developer experiment: capture a synthetic Pi session
 
-Leave `pnpm run dev` running on its default port (`3847`). In a second terminal at the repo root, explicitly load the extension:
+For this test only, start the HTTP capture server from the Weft checkout with a private scratch database. Port `3847` must be free: the Pi extension sends to that port.
 
 ```sh
-pi --no-extensions -e ./extensions/weft-mem.ts
+CAPTURE_DB="$(mktemp -d)/capture.lbdb"
+printf '%s\n' "$CAPTURE_DB"
+WEFT_DB_PATH="$CAPTURE_DB" WEFT_PORT=3847 pnpm run dev
 ```
 
-Use a fake prompt, then keep Pi open while you rerun the read-only query above. Look for a `user` row and an `assistant` row with the same `sessionId`. This launch opts Pi into saving new text from persistent sessions it opens; exit to stop capture. Existing session history, ephemeral sessions (`--no-session`), tool data, images, and hidden reasoning are not sent. Delivery is best effort: this version does not retry or wait for pending requests on exit.
+From a second terminal in the Weft checkout, set `CAPTURE_DB` to the path printed above and start a new, persistent Pi session. Select HTTP capture explicitly, not the live inbox:
+
+```sh
+(unset WEFT_PROJECT; WEFT_DB_PATH="$CAPTURE_DB" WEFT_CAPTURE=1 WEFT_LIVE_CAPTURE=0 \
+  WEFT_SEMANTIC_SEARCH=0 pi --no-extensions -e ./extensions/weft-mem.ts)
+```
+
+Use only a fake prompt; Pi sends it to its configured model. Wait for the assistant reply and allow time for capture requests to finish while Pi and the server are both running. Delivery is best effort: Pi does not retry or wait for pending requests on exit. Exit Pi, stop the server with Ctrl+C, and wait for it to exit and release the database lock. Then rerun the [read-only capture query above](#developer-experiment-smoke-test-the-capture-server), replacing the repository database path with `"$CAPTURE_DB"`. Look for a `user` row and an `assistant` row with the same `sessionId`. Existing session history, ephemeral sessions (`--no-session`), tool data, images, and hidden reasoning are not captured.
 
 ## Replay a saved Pi session
 
