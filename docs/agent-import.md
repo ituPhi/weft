@@ -8,7 +8,7 @@ Ask which harness produced the session. For OpenCode, follow the [local export p
 
 ## Prepare a Pi session locally
 
-Ask which project and session they want. If they don't know the path, offer the interactive `pnpm run sessions "$TARGET"` picker from the Weft checkout (`fzf` required). It lists sessions from the exact checkout, not every linked worktree. Use only the path the user chose in this invocation; canceling the picker must not reuse an old `.local/selected-sessions.json`. Alternatively the user can give you one absolute Pi `.jsonl` path directly. Don't ask them to paste a transcript or key into chat.
+Ask which project and session they want. If they don't know the path, offer the interactive `pnpm run sessions "$TARGET"` picker from the Weft checkout (`fzf` required). It lists sessions from the exact checkout, not every linked worktree. Sessions are grouped under their declared Pi parent; indentation shows the family, not proof of inherited evidence. A parent outside the list is marked. Tab marks one session, not its whole family. Filtering can hide its ancestors; clear the filter to see the full tree. Use only the path the user chose in this invocation; canceling the picker must not reuse an old `.local/selected-sessions.json`. Alternatively the user can give you one absolute Pi `.jsonl` path directly. Don't ask them to paste a transcript or key into chat.
 
 With `WEFT_ROOT`, `TARGET`, and `SESSION_FILE` set to the three absolute paths, run this in one shell. It checks the source header, creates a fresh private batch, and prepares the manifest the importer expects. No model call or DB write occurs here.
 

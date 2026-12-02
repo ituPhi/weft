@@ -46,6 +46,10 @@ async function describe(path, project) {
           id: header.id,
           date: header.timestamp,
           parent: Boolean(header.parentSession),
+          parentPath:
+            typeof header.parentSession === "string" && header.parentSession
+              ? resolve(dirname(path), header.parentSession)
+              : undefined,
           title: safeText(text).slice(0, 240),
           path,
         };
@@ -103,6 +107,43 @@ export async function discover(project, roots) {
   return rows.sort((a, b) => String(b.date).localeCompare(String(a.date)));
 }
 
+// Display declared parentage only. Evidence inheritance is checked at preparation.
+export function sessionTree(rows) {
+  const byPath = new Map(rows.map((row) => [row.path, row]));
+  const children = new Map();
+  const roots = [];
+  for (const row of rows) {
+    const parent = byPath.get(row.parentPath);
+    if (!parent) roots.push(row);
+    else {
+      if (!children.has(parent)) children.set(parent, []);
+      children.get(parent).push(row);
+    }
+  }
+  const result = [];
+  const seen = new Set();
+  function visit(row, indent, label) {
+    if (seen.has(row)) return;
+    seen.add(row);
+    result.push({ row, label });
+    const group = children.get(row) ?? [];
+    group.forEach((child, i) => {
+      const last = i === group.length - 1;
+      visit(
+        child,
+        indent + (last ? "   " : "│  "),
+        indent + (last ? "└─ " : "├─ "),
+      );
+    });
+  }
+  for (const root of roots)
+    visit(root, "", root.parent ? "[parent not listed] " : "");
+  // Malformed cycles must not hide rows or recurse forever.
+  for (const row of rows)
+    if (!seen.has(row)) visit(row, "", "[invalid lineage] ");
+  return result;
+}
+
 async function main() {
   if (process.argv.length !== 3)
     throw new Error("Usage: pnpm run sessions <project-directory>");
@@ -119,12 +160,12 @@ async function main() {
     console.log("No sessions with user messages for this exact checkout.");
     return;
   }
-  const lines = rows.map((r, i) =>
+  const tree = sessionTree(rows);
+  const lines = tree.map(({ row: r, label }, i) =>
     [
       i,
       safeText(r.date).slice(0, 10),
-      r.parent ? "has-parent" : "—",
-      r.title || "(no text)",
+      label + (r.title || "(no text)"),
       safeText(r.id),
       ...(r.conflict ? ["DIFFERING COPY", safeText(r.path)] : []),
     ].join("\t"),
@@ -138,7 +179,7 @@ async function main() {
       "--delimiter=\t",
       "--with-nth=2..",
       "--layout=reverse",
-      "--header=Type to filter · Tab marks · Enter saves marked (or current) · Esc cancels",
+      "--header=Declared parent → child · Tab marks one session (not its children) · Enter saves · Esc cancels",
     ],
     {
       input: lines.join("\n"),
@@ -156,7 +197,7 @@ async function main() {
   const sessions = pick.stdout
     .trimEnd()
     .split("\n")
-    .map((line) => rows[Number(line.split("\t")[0])])
+    .map((line) => tree[Number(line.split("\t")[0])].row)
     .map((r) => ({ sessionId: r.id, path: r.path }));
   if (new Set(sessions.map((s) => s.sessionId)).size !== sessions.length)
     throw new Error("Select only one copy per session ID. Nothing saved.");
