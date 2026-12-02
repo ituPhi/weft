@@ -14,7 +14,7 @@ Check whether semantic search is enabled for this session. When enabled, start n
 
 After semantic search, fetch evidence for the relevant **returned IDs**, not arbitrary citations. Call `weft_query({evidenceFor: [hit.takeawayId]})` with one to five chosen IDs. This local read returns only citations in the current project. Each row includes the session ID, entry ID, role, excerpt and `excerptTruncated`; the outer `truncated` flag means more rows existed. If an excerpt ends before the supporting detail, read that specific entry with Cypher.
 
-Start with the hits that could answer the question. `LIMIT` alone does not scope a query. Broaden only if those citations are insufficient, and keep broader lookups within the project.
+Start with the hits that could answer the question. `LIMIT` alone does not scope a query. Compare the cited evidence with the user’s question. If it answers only part, use the unanswered part—not just the original topic—to guide a focused search of the same session’s `HAS_ENTRY` messages. Stop when the evidence answers the question; if a gap remains, say what is unknown. Keep broader lookups within the project.
 
 If a promising takeaway has no useful recorded link, try one more semantic search using its open question or takeaway text. This sends that text to OpenAI again; use only material approved for that purpose. Skip hits from the starting session, including the takeaway itself. Inspect the remaining hits’ `CITES` entries before saying one answers the question. A nearby takeaway is a lead, not a stored relationship. Filtering happens after the top five are returned, so no remaining hit does not mean no related memory exists.
 
