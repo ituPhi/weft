@@ -4,6 +4,8 @@ User-facing changes, newest first. [How Weft versions and releases work](docs/re
 
 ## Unreleased
 
+## 0.1.0 — 2026-12-02
+
 ### Changed
 
 - Pi and OpenCode now enable semantic search when `OPENAI_API_KEY` is available. Searching indexed takeaways sends the search text to OpenAI. Set `WEFT_SEMANTIC_SEARCH=0` to opt out; local keyword and citation lookups still work.
