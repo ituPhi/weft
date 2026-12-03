@@ -104,6 +104,24 @@ export async function reviewIntake(batch) {
       if (run.error) throw run.error;
       if (run.status !== 0)
         throw Error("Processing stopped. No automatic retry.");
+      const next = menu(
+        "Processing complete · Import is separate · No database changes",
+        [
+          "Finish",
+          "Set up Pi in the selected project (query tool + memory skill)",
+        ],
+      );
+      if (next === 1) {
+        const { setupPi } = await import("./setup-pi.mjs");
+        console.log(`Target project: ${manifest.project}`);
+        if (
+          menu(`Install query-only Pi settings in ${manifest.project}?`, [
+            "Cancel",
+            "Install in this project",
+          ]) === 1
+        )
+          await setupPi(manifest.project);
+      }
       return;
     }
     const path = join(dir, manifest.sessions[n].transcript);

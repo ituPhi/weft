@@ -158,7 +158,7 @@ From the repository whose memory you want to read, launch Pi with the extension 
 ```sh
 WEFT_ROOT=/absolute/path/to/weft
 (unset WEFT_DB_PATH WEFT_PROJECT; WEFT_CAPTURE=0 WEFT_LIVE_CAPTURE=0 pi \
-  --no-extensions --tools +codemode,+weft_query \
+  --no-extensions --tools +codemode \
   -e builtin:codemode -e "$WEFT_ROOT/extensions/weft-mem.ts")
 ```
 

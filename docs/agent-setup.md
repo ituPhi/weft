@@ -47,12 +47,14 @@ Report the actual DB path and takeaway count. Any agent can run the local check 
 
 **OpenCode only:** If the user wants in-session queries, offer the [read-only OpenCode plugin](../README.md#query-memory-from-opencode). An optional end-to-end check in a fresh session uses the user's configured model; don't claim the tool worked unless you saw its result. Installing it does not import or capture conversations. Use [offline export and import](memory-pipeline.md#import-a-local-opencode-export) separately to add reviewed evidence.
 
-**Pi only:** If the user wants the Pi integration, give them this launch command with **their actual paths filled in**. It adds Weft to their normal Pi tools and skills for that invocation only. The extension loads its memory skill; no global settings edits are needed.
+**Pi, persistent project setup:** After processing, intake offers **Set up Pi in the selected project**. Or run `node "$WEFT_ROOT/scripts/weft.mjs" setup-agent pi "$TARGET"`. This creates project-level `.pi/settings.json` for the query-only extension, its bundled memory skill and codemode. Existing custom settings are never overwritten. Trust the checkout and `/reload` or restart Pi. Verify with the count query below. Setup does not import results or redirect Pi to the inspector's scratch database.
+
+**Pi, single invocation instead:** If you don't want project settings, use this launch command with **their actual paths filled in**. It adds Weft to their normal Pi tools and skills for that invocation only. The extension loads its memory skill; no global settings edits are needed.
 
 ```sh
 (cd "$TARGET" && unset WEFT_DB_PATH WEFT_PROJECT && \
   WEFT_CAPTURE=0 WEFT_LIVE_CAPTURE=0 pi \
-  --tools +codemode,+weft_query -e builtin:codemode -e "$WEFT_ROOT/extensions/weft-mem.ts")
+  --tools +codemode -e builtin:codemode -e "$WEFT_ROOT/extensions/weft-mem.ts")
 ```
 
 The local check verifies database access, **not** that the interactive Pi session used the tool. For an optional end-to-end check in that session, ask Pi to count takeaways using `text(await tools.weft_query({cypher: "MATCH (t:Takeaway) RETURN count(t) AS n"}))` in codemode. This uses the user's configured Pi model. Don't claim that check passed unless you saw the tool result.

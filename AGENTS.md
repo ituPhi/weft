@@ -22,7 +22,7 @@ WEFT_ROOT=/absolute/path/to/weft
   node "$WEFT_ROOT/scripts/weft.mjs" init || exit
   WEFT_CAPTURE=0 WEFT_LIVE_CAPTURE=0 WEFT_SEMANTIC_SEARCH=0 pi \
     --no-extensions --no-mcp \
-    --tools codemode,weft_query \
+    --tools codemode \
     --no-skills --skill "$WEFT_ROOT/extensions/skills/weft-memory/SKILL.md" \
     --no-prompt-templates \
     -e builtin:codemode \

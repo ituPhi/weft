@@ -43,6 +43,14 @@ if (command === "bench") {
   );
   if (child.error) console.error(`weft bench: ${child.error.message}`);
   process.exitCode = child.status ?? 1;
+} else if (command === "setup-agent" && flag === "pi" && extra.length <= 1) {
+  try {
+    const { setupPi } = await import("./setup-pi.mjs");
+    await setupPi(extra[0] ?? process.cwd());
+  } catch (error) {
+    console.error(`weft: ${error.message}`);
+    process.exitCode = 1;
+  }
 } else if (command === "estimate" && flag && !extra.length) {
   try {
     const { intakeEstimate } = await import("../lib/intake-estimate.mjs");
@@ -80,7 +88,7 @@ if (command === "bench") {
       onProgress: (message) => console.error(message),
     });
     console.log(
-      `Processing complete: ${run}\nReview each session's classified.json and the batch relationships.json. Nothing was imported.\nNext: review the results and choose a database for local import (docs/agent-import.md).`,
+      `Processing complete: ${run}\nReview each session's classified.json and the batch relationships.json. Nothing was imported.\nNext: review the results and choose a database for local import (docs/agent-import.md).\nSet up your agent: run weft setup-agent pi from the target checkout to enable the query tool and memory skill.`,
     );
   } catch (error) {
     console.error(`weft: ${error.message}`);
@@ -113,7 +121,7 @@ if (command === "bench") {
   (flag !== undefined && flag !== "--upgrade-v7" && flag !== "--upgrade-v8")
 ) {
   console.error(
-    "Usage: weft init [--upgrade-v7 | --upgrade-v8]\n       weft intake [project-directory | --resume batch-directory]\n       weft estimate <reviewed-batch-directory>\n       weft process <reviewed-batch-directory> --approve\n       weft inspect\n       weft bench {open,check,run} FIXTURE --harness {pi,opencode} --setup {none,current,candidate}",
+    "Usage: weft init [--upgrade-v7 | --upgrade-v8]\n       weft intake [project-directory | --resume batch-directory]\n       weft setup-agent pi [project-directory]\n       weft estimate <reviewed-batch-directory>\n       weft process <reviewed-batch-directory> --approve\n       weft inspect\n       weft bench {open,check,run} FIXTURE --harness {pi,opencode} --setup {none,current,candidate}",
   );
   process.exitCode = 1;
 } else {

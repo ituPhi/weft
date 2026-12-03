@@ -12,13 +12,13 @@ import {
 
 const endpoint = "http://127.0.0.1:3847/messages";
 
-export default function weftMem(pi: ExtensionAPI) {
+export function registerMemoryQueries(pi: ExtensionAPI) {
   const skill = fileURLToPath(memorySkill);
   pi.on("resources_discover", () => ({ skillPaths: [skill] }));
   pi.on("before_agent_start", (event) => {
     event.systemPromptOptions.promptGuidelines.push(
       semanticSearchStatus(),
-      "For prior project work, read the weft-memory skill before querying Weft (call weft_query({}) if file reading is unavailable); only cite evidence you actually read.",
+      "For prior project work, read the weft-memory skill before querying Weft (in codemode, use text(await tools.weft_query({})) if file reading is unavailable); only cite evidence you actually read.",
     );
   });
   pi.registerTool({
@@ -50,6 +50,10 @@ export default function weftMem(pi: ExtensionAPI) {
       };
     },
   });
+}
+
+export default function weftMem(pi: ExtensionAPI) {
+  registerMemoryQueries(pi);
   if (process.env.WEFT_CAPTURE === "0") return;
   if (process.env.WEFT_LIVE_CAPTURE === "1") {
     if (process.env.WEFT_DB_PATH) return;

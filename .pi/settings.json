@@ -1,0 +1,4 @@
+{
+  "extensions": ["../extensions/weft-query-only.ts"],
+  "defaultTools": ["+codemode"]
+}
