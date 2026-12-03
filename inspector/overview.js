@@ -9,32 +9,74 @@ const key = ({ kind, id }) => JSON.stringify([kind, String(id)]);
 const label = (node) => node.label || String(node.id);
 
 const styles = `
-.weft-overview { background:#101923; color:#ecf4fb; border:1px solid #384b5c; border-radius:1rem; overflow:hidden; }
-.weft-overview .wo-head,.weft-overview .wo-detail { padding:1rem; }
-.weft-overview .wo-head { background:linear-gradient(120deg,#203843,#182534 65%,#202339); }
-.weft-overview .wo-kicker { color:#94ded0; font:700 .72rem/1.5 ui-monospace,monospace; text-transform:uppercase; letter-spacing:.15em; }
-.weft-overview .wo-note { color:#bbcbd9; font-size:.84rem; }
-.weft-overview .wo-tools,.weft-overview .wo-filters { display:flex; flex-wrap:wrap; align-items:center; gap:.45rem .85rem; margin-block:.45rem; }
-.weft-overview button,.weft-overview select { background:#172736; border:1px solid #536b80; color:#f0f7ff; border-radius:.4rem; padding:.3rem .55rem; font:inherit; font-size:.85rem; max-width:100%; }
-.weft-overview summary,.weft-overview label { cursor:pointer; font-size:.86rem; }
-.weft-overview .wo-swatch { width:1em; height:1em; vertical-align:-.12em; margin-inline:.25em; }
-.weft-overview .wo-body { display:grid; grid-template-columns:minmax(0,1fr) minmax(12rem,24%); border-top:1px solid #384b5c; }
-.weft-overview .wo-map { display:block; width:100%; height:clamp(23rem,60vh,42rem); background:radial-gradient(circle,#20303d .8px,transparent 1px) 0 0/18px 18px #0b141f; touch-action:none; cursor:grab; user-select:none; }
+body:has(.weft-overview) { overflow:hidden; }
+body:has(.weft-overview) :is(.mast,.rail) { display:none; }
+section.weft-overview { --surface:#141c23; --rule:#303b44; --text:#eff3f5; --muted:#a9b8c3; --pad:clamp(16px,2vw,32px); color-scheme:dark; position:fixed; inset:0; z-index:1; display:grid; grid-template-rows:auto minmax(0,1fr); background:var(--surface); color:var(--text); font:14px/1.5 Arial,sans-serif; }
+.weft-overview :is(button,select,summary,a):focus-visible { outline:2px solid #88dac8; outline-offset:2px; }
+.weft-overview button,.weft-overview select { color:var(--text); background:#1b252d; border:1px solid var(--rule); border-radius:6px; padding:6px 12px; font:inherit; }
+.weft-overview button:hover,.weft-overview select:hover { background:#25313a; }
+.weft-overview summary,.weft-overview label { cursor:pointer; }
+.weft-overview .wo-head { position:relative; z-index:1; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px 24px; padding:14px var(--pad); border-bottom:1px solid var(--rule); }
+.weft-overview .wo-title { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 16px; }
+.weft-overview .wo-crumb { width:100%; color:var(--muted); font-size:12px; }
+.weft-overview .wo-crumb b { color:#c5dad6; font-weight:600; }
+.weft-overview .wo-crumb a { color:inherit; text-decoration:none; }
+.weft-overview .wo-crumb a:hover { text-decoration:underline; }
+.weft-overview .wo-crumb span { margin:0 8px; color:#677783; }
+.weft-overview .wo-title h2 { margin:0; font-size:24px; font-weight:600; letter-spacing:-.035em; }
+.weft-overview .wo-note { color:var(--muted); font-size:13px; }
+.weft-overview .wo-title p,.weft-overview .wo-head>p { margin:0; }
+.weft-overview .wo-head>p { width:100%; }
+.weft-overview .wo-tools,.weft-overview .wo-zoom,.weft-overview .wo-legend { display:flex; align-items:center; gap:8px; }
+.weft-overview .wo-tools select { min-width:0; width:clamp(12rem,22vw,20rem); height:36px; }
+.weft-overview .wo-filter-menu>summary { display:flex; align-items:center; gap:10px; height:36px; padding:0 12px; border:1px solid var(--rule); border-radius:6px; list-style:none; }
+.weft-overview .wo-filter-menu>summary::-webkit-details-marker { display:none; }
+.weft-overview .wo-filter-menu>summary::after { content:""; width:6px; height:6px; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:translateY(-1px) rotate(45deg); }
+.weft-overview .wo-filter-menu[open]>summary,.weft-overview .wo-filter-menu>summary:hover { background:#25313a; }
+.weft-overview .wo-options { position:absolute; top:calc(100% + 6px); right:var(--pad); width:min(23rem,calc(100% - 2 * var(--pad))); max-height:55dvh; overflow:auto; display:grid; gap:16px; padding:20px; border:1px solid var(--rule); border-radius:10px; background:var(--surface); box-shadow:0 12px 36px #0006; }
+.weft-overview .wo-options p { margin:0; }
+.weft-overview .wo-options button { justify-self:start; }
+.weft-overview .wo-filters { display:flex; flex-wrap:wrap; gap:6px 12px; }
+.weft-overview .wo-options details .wo-filters { margin-top:8px; }
+.weft-overview .wo-swatch { width:12px; height:12px; flex:none; vertical-align:-1px; margin-inline:3px; }
+.weft-overview .wo-body { min-height:0; display:grid; grid-template: minmax(0,1fr) / minmax(0,1fr); }
+.weft-overview .wo-body:has(.wo-map[data-selection]) { grid-template-columns:minmax(0,1fr) clamp(19rem,27vw,27rem); }
+.weft-overview .wo-body:not(:has(.wo-map[data-selection])) .wo-detail { display:none; }
+.weft-overview .wo-stage { min-width:0; min-height:0; display:grid; grid-template-rows:minmax(0,1fr) auto; }
+.weft-overview .wo-map { width:100%; height:100%; min-height:0; background:radial-gradient(circle,#233039 .7px,transparent 1px) 0 0/22px 22px #0e161d; touch-action:none; cursor:grab; user-select:none; }
 .weft-overview .wo-map:active { cursor:grabbing; }
-.weft-overview .wo-detail { border-inline-start:1px solid #384b5c; overflow:auto; max-height:clamp(23rem,60vh,42rem); }
-.weft-overview .wo-detail .wo-panel-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:.6rem; }
-.weft-overview .wo-detail .wo-panel-head button { border:0; background:transparent; font-size:1.2rem; line-height:1; }
-.weft-overview .wo-detail .wo-row { display:grid; gap:.15rem; width:100%; padding:.55rem 0; border:0; border-bottom:1px solid #384b5c; border-radius:0; background:transparent; }
-.weft-overview .wo-detail .wo-row:hover { background:#172736; }
-.weft-overview .wo-detail .wo-row .wo-note { font-size:.75rem; }
-.weft-overview .wo-detail a { color:#a1f0df; }
+.weft-overview .wo-foot { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px 12px; padding:7px var(--pad); border-top:1px solid var(--rule); }
+.weft-overview .wo-legend { flex-wrap:wrap; gap:4px 14px; color:var(--muted); font-size:12px; }
+.weft-overview .wo-legend span { display:inline-flex; align-items:center; gap:4px; }
+.weft-overview .wo-zoom { gap:0; margin-inline-start:auto; }
+.weft-overview .wo-zoom button { min-width:32px; border:0; padding:4px 8px; background:transparent; }
+.weft-overview .wo-zoom button:hover,.weft-overview .wo-detail button:hover { background:#25313a; }
+.weft-overview .wo-zoom button:last-child { margin-left:4px; border-left:1px solid var(--rule); border-radius:0; }
+.weft-overview .wo-detail { min-height:0; padding:20px var(--pad); overflow:auto; border-inline-start:1px solid var(--rule); }
+.weft-overview .wo-panel-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; }
+.weft-overview .wo-panel-head button { width:32px; height:32px; padding:0; border:0; background:transparent; text-align:center; font-size:20px; color:var(--muted); }
+.weft-overview .wo-kicker { color:#b5c9c7; font:600 11px/1.4 Arial,sans-serif; text-transform:uppercase; letter-spacing:.12em; }
+.weft-overview .wo-detail>h3 { margin:0 0 20px; font-size:22px; line-height:1.3; font-weight:600; letter-spacing:-.025em; }
+.weft-overview .wo-detail button { white-space:normal; overflow-wrap:anywhere; }
+.weft-overview .wo-detail a { color:#9edbcf; }
+.weft-overview .wo-flow { padding:18px 0; border-block:1px solid var(--rule); }
+.weft-overview .wo-stop { position:relative; padding:0 0 18px 24px; }
+.weft-overview .wo-stop:last-child { padding-bottom:0; }
+.weft-overview .wo-stop:not(:last-child)::before { content:""; position:absolute; top:16px; bottom:0; left:6px; border-left:1px solid #46535d; }
+.weft-overview .wo-stop .wo-swatch { position:absolute; left:0; top:3px; margin:0; }
+.weft-overview .wo-stop .wo-note { display:block; font-size:12px; }
+.weft-overview .wo-endpoint,.weft-overview .wo-row { display:block; width:100%; text-align:left; border:0; background:transparent; }
+.weft-overview .wo-endpoint { position:relative; margin:2px 0 0 -4px; padding:2px 18px 2px 4px; font-weight:500; }
+.weft-overview .wo-endpoint::after { content:"›"; position:absolute; right:4px; top:2px; color:var(--muted); }
+.weft-overview .wo-row { display:grid; gap:4px; border-bottom:1px solid var(--rule); border-radius:0; padding:10px 4px; }
+.weft-overview .wo-detail>details { margin:14px 0; font-size:13px; }
+.weft-overview .wo-detail summary { padding:4px 0; }
+.weft-overview .wo-score { display:flex; justify-content:space-between; align-items:baseline; gap:12px; margin:4px 0 0; padding:5px 0; color:var(--muted); }
+.weft-overview .wo-score strong { font-variant-numeric:tabular-nums; color:var(--text); font-weight:600; }
 .weft-overview .wo-edge { fill:none; stroke:#829db4; stroke-opacity:.39; stroke-width:1; vector-effect:non-scaling-stroke; pointer-events:none; }
 .weft-overview .wo-edge[data-related] { stroke:#f9d490; stroke-opacity:.92; stroke-width:1.6; }
 .weft-overview .wo-edge-hit { fill:none; stroke:transparent; stroke-width:14; vector-effect:non-scaling-stroke; pointer-events:stroke; cursor:pointer; }
-.weft-overview .wo-edge-caption { pointer-events:none; font:600 12px system-ui,sans-serif; fill:#ffe1a6; stroke:#0b141f; stroke-width:5px; stroke-linejoin:round; paint-order:stroke; }
-.weft-overview .wo-detail button { white-space:normal; overflow-wrap:anywhere; text-align:start; }
-.weft-overview .wo-detail h3 { overflow-wrap:anywhere; }
-.weft-overview .wo-detail .wo-endpoint { display:block; margin-block:.15rem .75rem; }
+.weft-overview .wo-edge-caption { pointer-events:none; font:600 12px Arial,sans-serif; fill:#ffe1a6; stroke:#0b141f; stroke-width:5px; stroke-linejoin:round; paint-order:stroke; }
 .weft-overview .wo-node { cursor:pointer; }
 .weft-overview .wo-node .wo-mark { stroke:#0b141f; stroke-width:1.3; }
 .weft-overview .wo-node .wo-ring { fill:transparent; }
@@ -42,21 +84,17 @@ const styles = `
 .weft-overview .wo-map[data-selection] .wo-node:not([data-related]) { opacity:.54; }
 .weft-overview .wo-map[data-selection] .wo-edge:not([data-related]) { stroke-opacity:.30; }
 .weft-overview .wo-map .wo-connection:hover .wo-edge,.weft-overview .wo-edge[data-pinned] { stroke:#ffe1a6; stroke-opacity:1; stroke-width:2.3; }
-body:has(.weft-overview) { overflow:hidden; }
-body:has(.weft-overview) :is(.mast,.rail) { display:none; }
-section.weft-overview { position:fixed; inset:0; z-index:1; display:grid; grid-template-rows:auto minmax(0,1fr); border:0; border-radius:0; margin:0; }
-.weft-overview .wo-head { padding:.65rem 1rem; max-height:42dvh; overflow:auto; }
-.weft-overview .wo-title { display:flex; gap:.5rem 1rem; align-items:center; flex-wrap:wrap; }
-.weft-overview .wo-title h2 { font-size:1.25rem; margin:0; }
-.weft-overview .wo-title p { margin:0 auto 0 0; }
-.weft-overview .wo-title a { color:#a1f0df; font-size:.85rem; }
-.weft-overview .wo-tools select { flex:1; min-width:0; }
-.weft-overview .wo-body { min-height:0; grid-template-rows:minmax(0,1fr); grid-template-columns:minmax(0,1fr) clamp(17rem,24vw,27rem); }
-.weft-overview .wo-body:not(:has(.wo-map[data-selection])) { grid-template-columns:1fr; }
-.weft-overview .wo-body:not(:has(.wo-map[data-selection])) .wo-detail { display:none; }
-.weft-overview .wo-map { min-height:0; height:100%; }
-.weft-overview .wo-detail { min-height:0; max-height:none; }
-@media(max-width:48rem) { .weft-overview .wo-body:has(.wo-map[data-selection]) { grid-template-columns:1fr; grid-template-rows:minmax(0,1fr) minmax(0,.7fr); } .weft-overview .wo-detail { border-inline-start:0; border-top:1px solid #384b5c; } }
+@media(max-width:48rem) {
+  .weft-overview .wo-head { padding-block:10px; gap:10px; }
+  .weft-overview .wo-tools { flex:1 1 100%; }
+  .weft-overview .wo-tools select { flex:1; }
+  .weft-overview .wo-title h2 { font-size:21px; }
+  .weft-overview .wo-body:has(.wo-map[data-selection]) { grid-template-columns:1fr; grid-template-rows:minmax(0,1fr) minmax(0,.85fr); }
+  .weft-overview .wo-detail { border-inline-start:0; border-top:1px solid var(--rule); padding-block:12px; }
+  .weft-overview .wo-detail>h3 { margin-bottom:12px; font-size:20px; }
+  .weft-overview .wo-foot { padding:4px 10px; }
+  .weft-overview .wo-legend { gap:3px 6px; font-size:11px; }
+}
 `;
 
 function el(tag, text, className) {
@@ -227,8 +265,8 @@ function drawNodeLabels(group, map, orderedNodes, reservedBox, measure) {
   // Cancel the graph transform once, so placement, text and halo use CSS pixels.
   const layer = svg("g", {
     transform: `translate(${(left - e) / scale} ${(top - f) / scale}) scale(${1 / scale})`,
-    "font-family": "system-ui",
-    "font-size": 12,
+    "font-family": "Arial, sans-serif",
+    "font-size": 13,
     fill: "#dae6ee",
     stroke: "#0b141f",
     "stroke-width": 2,
@@ -366,19 +404,29 @@ export function renderOverview(graph, takeawayProperties, linkProbabilities) {
   const edgeGroup = svg("g");
   const nodeGroup = svg("g");
   const measure = document.createElement("canvas").getContext("2d");
-  if (measure) measure.font = "12px system-ui";
+  if (measure) measure.font = "13px Arial, sans-serif";
   const labels = svg("g", { "pointer-events": "none", "aria-hidden": "true" });
   const caption = svg("g", { class: "wo-edge-caption", "aria-hidden": "true" });
   const verb = svg("text", { "text-anchor": "middle", y: -9 });
   const arrow = svg("path", { d: "M-4-3 4 0 -4 3Z" });
   caption.append(verb, arrow);
   map.append(edgeGroup, nodeGroup, labels, caption);
-  body.append(map, detail);
+  const stage = el("div", null, "wo-stage");
+  const foot = el("div", null, "wo-foot");
+  const legend = el("div", null, "wo-legend");
+  const zoomTools = el("div", null, "wo-zoom");
+  foot.append(legend, zoomTools);
+  stage.append(map, foot);
+  body.append(stage, detail);
   layers.append(el("summary", "Relationship layers"), relationFilters);
   const title = el("div", null, "wo-title");
-  const exit = el("a", "← Sessions");
+  const crumb = el("div", null, "wo-crumb");
+  const exit = el("a", "Sessions");
   exit.href = "#";
-  title.append(el("h2", "Database graph"), stats, exit);
+  crumb.append(el("b", "Weft"), el("span", "/"), exit);
+  title.append(crumb, el("h2", "Memory graph"), stats);
+  const options = el("div", null, "wo-options");
+  options.append(el("strong", "Node types", "wo-kicker"), kinds, layers);
   if (document.fullscreenEnabled) {
     const full = control(
       "Full screen",
@@ -398,9 +446,9 @@ export function renderOverview(graph, takeawayProperties, linkProbabilities) {
           ? "Exit full screen"
           : "Full screen";
     });
-    title.append(full);
+    options.append(full);
   }
-  head.append(title);
+  head.append(title, tools);
   if (graph.truncated)
     head.append(
       el(
@@ -409,18 +457,30 @@ export function renderOverview(graph, takeawayProperties, linkProbabilities) {
         "wo-note",
       ),
     );
-  const filters = el("details");
-  filters.append(
-    el("summary", "Filters & controls"),
-    kinds,
-    layers,
+  const filters = el("details", null, "wo-filter-menu");
+  const summary = el("summary", "View options");
+  options.append(
     el(
       "p",
-      "Drag or use the arrow keys to pan. Use + / − to zoom. Select a node or line to inspect it. Relationships are also listed in the node inspector.",
+      "Drag or use arrow keys to pan. Use + / − to zoom. Select a node or line to inspect it.",
       "wo-note",
     ),
   );
-  head.append(tools, filters);
+  filters.append(summary, options);
+  tools.append(picker, filters);
+  root.addEventListener("pointerdown", (event) => {
+    if (filters.open && !filters.contains(event.target)) filters.open = false;
+  });
+  filters.addEventListener("focusout", (event) => {
+    if (event.relatedTarget && !filters.contains(event.relatedTarget))
+      filters.open = false;
+  });
+  filters.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && filters.open) {
+      filters.open = false;
+      summary.focus();
+    }
+  });
   root.append(el("style", styles), head, body);
 
   const hiddenKinds = new Set();
@@ -457,28 +517,36 @@ export function renderOverview(graph, takeawayProperties, linkProbabilities) {
     parent.append(toggle);
   }
 
-  tools.append(
-    control("+", () => zoom(0.75), "Zoom in"),
+  zoomTools.append(
     control("−", () => zoom(1 / 0.75), "Zoom out"),
+    control("+", () => zoom(0.75), "Zoom in"),
     control("Fit", fit, "Fit visible nodes"),
-    picker,
   );
   const kindCounts = new Map();
   for (const { kind } of nodes)
     kindCounts.set(kind, (kindCounts.get(kind) ?? 0) + 1);
-  for (const [kind, [name, color, d]] of Object.entries(KINDS)) {
+  function kindMark(kind) {
+    const [, color, d] = KINDS[kind];
     const swatch = svg("svg", {
       class: "wo-swatch",
       viewBox: "-8 -8 16 16",
       "aria-hidden": "true",
     });
     swatch.append(svg("path", { d, fill: color }));
+    return swatch;
+  }
+  for (const [kind, [name]] of Object.entries(KINDS)) {
+    if (kindCounts.has(kind)) {
+      const item = el("span");
+      item.append(kindMark(kind), name);
+      legend.append(item);
+    }
     filter(
       kinds,
       `${name} (${kindCounts.get(kind) ?? 0})`,
       kind,
       hiddenKinds,
-      swatch,
+      kindMark(kind),
     );
   }
   const relations = [...new Set(edges.map(({ relation }) => relation))].sort();
@@ -502,9 +570,13 @@ export function renderOverview(graph, takeawayProperties, linkProbabilities) {
       } else {
         const dx = b.x - a.x;
         const dy = b.y - a.y;
+        const length = Math.hypot(dx, dy) || 1;
+        // A single link bows gently; multiple links fan out around the chord.
         const offset =
-          (index - (pair.length - 1) / 2) * Math.min(24, 96 / gaps);
-        const bend = (a.i < b.i ? offset : -offset) / (Math.hypot(dx, dy) || 1);
+          pair.length === 1
+            ? Math.min(length * 0.22, 24)
+            : (index - (pair.length - 1) / 2) * Math.min(24, 96 / gaps);
+        const bend = (a.i < b.i ? offset : -offset) / length;
         const mx = (a.x + b.x) / 2;
         const my = (a.y + b.y) / 2;
         d = `M${a.x} ${a.y} Q${mx - dy * bend} ${my + dx * bend} ${b.x} ${b.y}`;
@@ -566,7 +638,9 @@ export function renderOverview(graph, takeawayProperties, linkProbabilities) {
       edge.group.style.display = show ? "" : "none";
       if (show) count++;
     }
-    stats.textContent = `${shown.length} of ${nodes.length} nodes · ${count} of ${edges.length} relationships`;
+    const quantity = (n, total, noun) =>
+      `${n === total ? n : `${n} of ${total}`} ${noun}${total === 1 ? "" : "s"}`;
+    stats.textContent = `${quantity(shown.length, nodes.length, "node")} · ${quantity(count, edges.length, "relationship")}`;
     const placeholder = el("option", "Select a graph node…");
     placeholder.value = "";
     picker.replaceChildren(placeholder);
@@ -636,19 +710,21 @@ export function renderOverview(graph, takeawayProperties, linkProbabilities) {
     if (pinned) {
       const heading = el("h3", relationName(pinned));
       heading.tabIndex = -1;
-      detail.append(heading);
+      const flow = el("div", null, "wo-flow");
+      detail.append(heading, flow);
       for (const [role, endpoint] of [
         ["From", pinned.a],
         ["To", pinned.b],
       ]) {
-        const kind = el("span", `${role} · ${endpoint.kind}`, "wo-kicker");
-        kind.style.color = KINDS[endpoint.kind][1];
+        const stop = el("div", null, "wo-stop");
+        const kind = el("span", `${role} · ${endpoint.kind}`, "wo-note");
         const button = control(label(endpoint), () => inspect(endpoint));
         button.className = "wo-endpoint";
-        detail.append(kind, button);
+        stop.append(kindMark(endpoint.kind), kind, button);
+        flow.append(stop);
       }
       if (pinned.probabilities)
-        detail.append(linkProbabilities(pinned.probabilities));
+        detail.append(linkProbabilities(pinned.probabilities, readableName));
       return;
     }
     const name = label(node);
@@ -715,7 +791,11 @@ export function renderOverview(graph, takeawayProperties, linkProbabilities) {
   }
 
   function relationName(edge) {
-    const words = edge.relation.toLowerCase().replaceAll("_", " ");
+    return readableName(edge.relation);
+  }
+
+  function readableName(name) {
+    const words = name.toLowerCase().replaceAll("_", " ");
     return words.charAt(0).toUpperCase() + words.slice(1);
   }
 

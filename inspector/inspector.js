@@ -106,14 +106,24 @@ const percent = new Intl.NumberFormat(undefined, {
   maximumFractionDigits: 2,
 });
 
-function probabilities(values) {
+function probabilities(values, displayName) {
   const panel = element("details", null, "link-scores");
   panel.append(element("summary", "Link probabilities"));
   if (!values || !Object.keys(values).length)
     panel.append(element("p", "No distribution recorded for this link."));
   else
-    for (const [label, score] of Object.entries(values))
-      panel.append(element("p", `${label} · ${percent.format(score)}`));
+    for (const [label, score] of Object.entries(values)) {
+      if (!displayName) {
+        panel.append(element("p", `${label} · ${percent.format(score)}`));
+        continue;
+      }
+      const row = element("p", null, "wo-score");
+      row.append(
+        element("span", displayName(label)),
+        element("strong", percent.format(score)),
+      );
+      panel.append(row);
+    }
   return panel;
 }
 
