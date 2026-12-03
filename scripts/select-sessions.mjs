@@ -144,10 +144,8 @@ export function sessionTree(rows) {
   return result;
 }
 
-async function main() {
-  if (process.argv.length !== 3)
-    throw new Error("Usage: pnpm run sessions <project-directory>");
-  const project = await realpath(resolve(process.argv[2]));
+export async function pickSessions(target) {
+  const project = await realpath(resolve(target));
   if (!(await stat(project)).isDirectory())
     throw new Error("Expected a project directory.");
   const roots = process.env.PI_CODING_AGENT_SESSION_DIR
@@ -179,7 +177,7 @@ async function main() {
       "--delimiter=\t",
       "--with-nth=2..",
       "--layout=reverse",
-      "--header=Declared parent → child · Tab marks one session (not its children) · Enter saves · Esc cancels",
+      "--header=Grouped by parent · Newest first within each group\nTab marks one session (not its children) · Enter saves · Esc cancels",
     ],
     {
       input: lines.join("\n"),
@@ -188,6 +186,10 @@ async function main() {
       env: { ...process.env, FZF_DEFAULT_OPTS: "", FZF_DEFAULT_OPTS_FILE: "" },
     },
   );
+  if (pick.error?.code === "ENOENT")
+    throw new Error(
+      "The session picker needs fzf. Install fzf and retry, or provide an absolute Pi session .jsonl path directly. No new selection was saved.",
+    );
   if (pick.error) throw new Error(`Could not start fzf: ${pick.error.message}`);
   if ([1, 130].includes(pick.status)) {
     console.log("No selection saved.");
@@ -201,16 +203,30 @@ async function main() {
     .map((r) => ({ sessionId: r.id, path: r.path }));
   if (new Set(sessions.map((s) => s.sessionId)).size !== sessions.length)
     throw new Error("Select only one copy per session ID. Nothing saved.");
+  return { version: 1, project, sessions };
+}
+
+async function main() {
+  if (process.argv.length !== 3)
+    throw new Error("Usage: pnpm run sessions <project-directory>");
+  const selection = await pickSessions(process.argv[2]);
+  if (!selection) return;
+  const { sessions } = selection;
   const output = join(outputDir, "selected-sessions.json");
   const tmp = `${output}.${randomUUID()}.tmp`;
   await mkdir(dirname(output), { recursive: true });
-  await writeFile(
-    tmp,
-    `${JSON.stringify({ version: 1, project, sessions }, null, 2)}\n`,
-    { mode: 0o600, flag: "wx" },
-  );
+  await writeFile(tmp, `${JSON.stringify(selection, null, 2)}\n`, {
+    mode: 0o600,
+    flag: "wx",
+  });
   await rename(tmp, output);
   console.log(`Saved ${sessions.length} selected session(s) to ${output}`);
+  console.log(
+    "Only the selection was saved. Nothing was uploaded or imported.",
+  );
+  console.log(
+    `Next, tell your agent: “Prepare the sessions listed in ${output} for local review. Show me what would be sent, then stop.”`,
+  );
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url))

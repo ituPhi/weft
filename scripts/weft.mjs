@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
 import { mkdir } from "node:fs/promises";
-import { dirname } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Connection, Database } from "@ladybugdb/core";
 import { resolveRepoMemory } from "../lib/repo-memory.mjs";
@@ -43,6 +43,61 @@ if (command === "bench") {
   );
   if (child.error) console.error(`weft bench: ${child.error.message}`);
   process.exitCode = child.status ?? 1;
+} else if (command === "estimate" && flag && !extra.length) {
+  try {
+    const { intakeEstimate } = await import("../lib/intake-estimate.mjs");
+    console.log(await intakeEstimate(flag));
+  } catch (error) {
+    console.error(`weft: ${error.message}`);
+    process.exitCode = 1;
+  }
+} else if (command === "process") {
+  try {
+    if (
+      !flag ||
+      flag.startsWith("-") ||
+      extra.length !== 1 ||
+      extra[0] !== "--approve"
+    )
+      throw new Error(
+        "Usage: weft process <reviewed-batch-directory> --approve\nApproval sends the reviewed batch to OpenAI for paid extraction, classification, embeddings and relationship checks. Nothing is imported.",
+      );
+    const dir = resolve(flag);
+    if (!process.env.OPENAI_API_KEY) {
+      try {
+        process.loadEnvFile(fileURLToPath(new URL("../.env", import.meta.url)));
+      } catch (error) {
+        if (error.code !== "ENOENT") throw error;
+      }
+    }
+    const { processReviewedBatch } = await import(
+      "../lib/pipeline/process-batch.mjs"
+    );
+    const { run } = await processReviewedBatch({
+      manifestPath: join(dir, "manifest.json"),
+      runDirectory: join(dir, "run-01"),
+      approved: true,
+      onProgress: (message) => console.error(message),
+    });
+    console.log(
+      `Processing complete: ${run}\nReview each session's classified.json and the batch relationships.json. Nothing was imported.\nNext: review the results and choose a database for local import (docs/agent-import.md).`,
+    );
+  } catch (error) {
+    console.error(`weft: ${error.message}`);
+    process.exitCode = 1;
+  }
+} else if (
+  command === "intake" &&
+  (flag === "--resume" ? extra.length === 1 : !extra.length)
+) {
+  try {
+    const { intake, reviewIntake } = await import("./intake.mjs");
+    if (flag === "--resume") await reviewIntake(extra[0]);
+    else await intake(flag ?? process.cwd());
+  } catch (error) {
+    console.error(`weft: ${error.message}`);
+    process.exitCode = 1;
+  }
 } else if (command === "inspect" && flag === undefined) {
   try {
     const { startInspector } = await import("../lib/inspector.mjs");
@@ -58,7 +113,7 @@ if (command === "bench") {
   (flag !== undefined && flag !== "--upgrade-v7" && flag !== "--upgrade-v8")
 ) {
   console.error(
-    "Usage: weft init [--upgrade-v7 | --upgrade-v8]\n       weft inspect\n       weft bench {open,check,run} FIXTURE --harness {pi,opencode} --setup {none,current,candidate}",
+    "Usage: weft init [--upgrade-v7 | --upgrade-v8]\n       weft intake [project-directory | --resume batch-directory]\n       weft estimate <reviewed-batch-directory>\n       weft process <reviewed-batch-directory> --approve\n       weft inspect\n       weft bench {open,check,run} FIXTURE --harness {pi,opencode} --setup {none,current,candidate}",
   );
   process.exitCode = 1;
 } else {
