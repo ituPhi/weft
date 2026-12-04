@@ -233,24 +233,37 @@ function bounds(nodes, pad) {
 
 // Use the actual font width rather than a character count; preserve IDs that
 // have no word boundary by shortening only when a single token will not fit.
-function nodeCaption(node, measure) {
-  let text = label(node).trim().replace(/\s+/g, " ");
-  if (measure.measureText(text).width > 160) {
+function nodeCaption(node, measure, expanded = false) {
+  const lines = [];
+  const width = expanded ? 224 : 160;
+  const limit = expanded ? 2 : 1;
+  let rest = label(node).trim().replace(/\s+/g, " ");
+  while (lines.length < limit) {
+    if (measure.measureText(rest).width <= width) {
+      lines.push(rest);
+      break;
+    }
+    const suffix = lines.length === limit - 1 ? "…" : "";
     let prefix = "";
-    for (const word of text.split(" ")) {
+    for (const word of rest.split(" ")) {
       const next = prefix ? `${prefix} ${word}` : word;
-      if (measure.measureText(`${next}…`).width > 160) break;
+      if (measure.measureText(next + suffix).width > width) break;
       prefix = next;
     }
     if (!prefix) {
-      for (const char of text) {
-        if (measure.measureText(`${prefix}${char}…`).width > 160) break;
+      for (const char of rest) {
+        if (measure.measureText(prefix + char + suffix).width > width) break;
         prefix += char;
       }
     }
-    text = `${prefix}…`;
+    lines.push(prefix + suffix);
+    rest = rest.slice(prefix.length).trimStart();
   }
-  return { text, w: Math.ceil(measure.measureText(text).width) + 4 };
+  const w =
+    Math.ceil(
+      Math.max(...lines.map((line) => measure.measureText(line).width)),
+    ) + 4;
+  return { lines, w, h: 18 + (lines.length - 1) * 16 };
 }
 
 function drawNodeLabels(group, map, orderedNodes, reservedBox, measure) {
@@ -331,15 +344,15 @@ function drawNodeLabels(group, map, orderedNodes, reservedBox, measure) {
       points.push({ node, x, y });
   }
 
-  for (const { node, x, y } of points) {
-    if (!node.caption) node.caption = nodeCaption(node, measure);
-    const { text, w } = node.caption;
-    const h = 18;
+  function place(caption, x, y, related) {
+    const { lines, w, h } = caption;
+    // Above/below labels may slide along the edge of a narrow viewport.
+    const centered = Math.max(0, Math.min(x - w / 2, width - w));
     for (const [l, t] of [
       [x + radius, y - h / 2],
       [x - radius - w, y - h / 2],
-      [x - w / 2, y + radius],
-      [x - w / 2, y - radius - h],
+      [centered, y + radius],
+      [centered, y - radius - h],
     ]) {
       const box = { left: l, top: t, right: l + w, bottom: t + h };
       if (
@@ -352,15 +365,29 @@ function drawNodeLabels(group, map, orderedNodes, reservedBox, measure) {
         continue;
       occupied(box, true);
       const mark = svg("text", { x: l + 2, y: t + 13 });
-      if (
-        map.hasAttribute("data-selection") &&
-        !node.mark.hasAttribute("data-related")
-      )
+      if (map.hasAttribute("data-selection") && !related)
         mark.setAttribute("fill", "#8d9eaf");
-      mark.textContent = text;
+      if (lines.length === 1) mark.textContent = lines[0];
+      else
+        for (const [i, line] of lines.entries()) {
+          const span = svg("tspan", { x: l + 2, dy: i ? 16 : 0 });
+          span.textContent = line;
+          mark.append(span);
+        }
       layer.append(mark);
-      break;
+      return true;
     }
+    return false;
+  }
+
+  for (const { node, x, y } of points) {
+    const related = node.mark.hasAttribute("data-related");
+    if (related) {
+      node.expandedCaption ??= nodeCaption(node, measure, true);
+      if (place(node.expandedCaption, x, y, related)) continue;
+    }
+    node.caption ??= nodeCaption(node, measure);
+    place(node.caption, x, y, related);
   }
   group.append(layer);
 }
