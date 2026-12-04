@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import register from "../extensions/weft-mem.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-test("import in a linked worktree, read its citation from main, isolate a separate clone", async (t) => {
+test("explicit and implicit repo imports share worktree memory, not clone memory", async (t) => {
   const scratch = await mkdtemp(join(tmpdir(), "weft-repo-flow-"));
   t.after(() => rm(scratch, { recursive: true, force: true }));
   for (const key of ["WEFT_DB_PATH", "WEFT_PROJECT"]) {
@@ -107,11 +107,14 @@ test("import in a linked worktree, read its citation from main, isolate a separa
       },
     ],
   });
-  execFileSync(
-    process.execPath,
-    [join(root, "scripts/import-session-graph.mjs"), run],
-    { cwd: feature },
-  );
+  const importRun = (...destination) =>
+    execFileSync(
+      process.execPath,
+      [join(root, "scripts/import-session-graph.mjs"), run, ...destination],
+      { cwd: feature },
+    );
+  importRun(join(repo, ".git", "weft", "memory.lbdb"));
+  importRun();
   let tool;
   register({
     on() {},

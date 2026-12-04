@@ -9,7 +9,7 @@ import {
   takeawayRelationTypes,
   validateRelationProbabilities,
 } from "../lib/takeaway-relations.mjs";
-import { requireRepoMemory } from "../lib/repo-memory.mjs";
+import { resolveImportMemory } from "../lib/repo-memory.mjs";
 import { loadReviewedBatch } from "../lib/session-source.mjs";
 
 const [run, path, option, ...extra] = process.argv.slice(2);
@@ -41,10 +41,10 @@ const base = dirname(run);
 const manifest = await json(join(base, "manifest.json"));
 if (typeof manifest.project !== "string" || !manifest.project.trim())
   throw new Error("Manifest must specify the original session project path.");
-const explicitDbPath = path ?? process.env.WEFT_DB_PATH;
-const memory = explicitDbPath
-  ? { dbPath: explicitDbPath, project: manifest.project }
-  : await requireRepoMemory(manifest.project);
+const memory = await resolveImportMemory(
+  manifest.project,
+  path ?? process.env.WEFT_DB_PATH,
+);
 const { edges } = await json(join(run, "relationships.json"));
 const runFiles = await readdir(run);
 if (
