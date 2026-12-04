@@ -16,7 +16,7 @@ export default async function weftPlugin() {
     tool: {
       weft_query: tool({
         description:
-          "Read this Git repository’s Weft memory for prior work. The checkout selects the memory database. Do not guess a Session.project filter. For keyword lookups, takeaway text is stored in Takeaway.text and source messages in Entry.text. Pass cypher for one local read-only MATCH, query for semantic search when available (sends the question to OpenAI), or evidenceFor for cited excerpts by takeaway ID. Load the weft-memory skill or call weft_query({}) for the graph schema, other query options, and citation examples. Read the evidence before citing it. No capture.",
+          "Read this Git repository’s Weft memory for prior work. Weft selects the repository memory automatically. For keyword lookups, takeaway text is stored in Takeaway.text and source messages in Entry.text. Pass cypher for one local read-only MATCH, query for semantic search when available (sends the question to OpenAI), or evidenceFor for cited excerpts by takeaway ID. Load the weft-memory skill or call weft_query({}) for the graph schema, other query options, and citation examples. Read the evidence before citing it. No capture.",
         args: {
           cypher: tool.schema.string().optional(),
           query: tool.schema.string().optional(),
