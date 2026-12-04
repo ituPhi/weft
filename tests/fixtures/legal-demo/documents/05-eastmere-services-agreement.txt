@@ -1,0 +1,10 @@
+# Services Agreement | EM-207
+Fictional demo document · Executed 2 June 2026
+
+1. Parties. Alder House Ltd appoints Eastmere Support Ltd to provide overflow help-desk coverage.
+2. Term. Coverage begins on 1 July 2026 and continues through 31 December 2026 unless ended earlier.
+3. Fees. Alder will pay £900 per month for coverage during business hours.
+4. Termination. Either party may terminate this agreement on 14 days’ written notice to the other party’s contracts manager.
+
+Signed for Alder House Ltd: Mira Vale  
+Signed for Eastmere Support Ltd: Tess Rowan

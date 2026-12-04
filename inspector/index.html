@@ -13,6 +13,9 @@
     .mast-inner,.layout { max-width:96rem; margin:auto; padding:1.15rem clamp(1rem,3.3vw,3.5rem); }
     .mast-inner,.brand,.view-nav,.row { display:flex; align-items:center; gap:.75rem; }
     .mast-inner { justify-content:space-between; flex-wrap:wrap; }
+    .mast .row { flex-wrap:wrap; min-width:0; }
+    .database-control { display:flex; align-items:center; gap:.5rem; font-size:.84rem; min-width:0; }
+    #database { min-width:0; max-width:min(24rem,65vw); }
     .graph-launch { display:inline-block; border-radius:.55rem; padding:.55rem .9rem; background:#b9ebc8; color:#10382e; text-decoration:none; font-weight:700; white-space:nowrap; }
     .graph-launch:hover { background:#dcf7e3; }
     @media(max-width:36rem) { .mast .badge { display:none; } }
@@ -67,7 +70,10 @@
 <body>
   <header class="mast"><div class="mast-inner">
     <div class="brand"><svg viewBox="0 0 40 40" fill="none" aria-hidden="true"><rect x="1" y="1" width="38" height="38" rx="10" stroke="#769d8d"/><path d="m8 14 10 13 7-14 7 9M8 21l9-9 9 15 6-10" stroke="#afe6bc" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><h1>Weft Inspector</h1></div>
-    <div class="row"><span class="badge">Local · Read-only</span><a class="graph-launch" id="open-graph" href="#graph">Graph view <span aria-hidden="true">↗</span></a></div>
+    <div class="row">
+      <div class="database-control"><label for="database">Database</label><select id="database" class="control" disabled><option>Loading…</option></select></div>
+      <span class="badge">Local · Read-only</span><a class="graph-launch" id="open-graph" href="#graph">Graph view <span aria-hidden="true">↗</span></a>
+    </div>
   </div></header>
   <div class="layout">
     <nav class="rail" aria-labelledby="sessions-title">

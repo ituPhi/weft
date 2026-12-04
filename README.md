@@ -112,7 +112,7 @@ The `demo` session should have one row: the first write wins for each `(sessionI
 
 ## Inspect memory in a browser
 
-Run `pnpm run weft inspect` and open the printed `http://127.0.0.1:…` URL. From another Git repo, run `node /absolute/path/to/weft/scripts/weft.mjs inspect` there. Set `WEFT_DB_PATH` to inspect a scratch database instead.
+Run `pnpm run weft inspect` and open the printed `http://127.0.0.1:…` URL. From another Git repo, run `node /absolute/path/to/weft/scripts/weft.mjs inspect` there. Use the **Database** dropdown to switch between the repository database and `.lbdb` files in the launch directory or its `.local/` tree. To include files elsewhere, pass their paths at launch (for example, `pnpm run weft inspect /path/to/trial.lbdb`). The inspector opens the repository database by default when it exists; set `WEFT_DB_PATH` to open a different one first. Restart the inspector to pick up newly created files.
 
 Click **Graph view** in the header for a database-wide map of sessions, takeaways, entries, and findings. Arrows show stored relationships, not inferred similarity. For a closer look, open a takeaway’s neighborhood. Follow a neighboring takeaway to recenter that map, select a cited message to read its evidence, or switch to **Details** for the text view. The capture smoke test saves messages but does not create takeaways. If you see no sessions or takeaways, check that you’ve imported a run into the database you’re browsing. Incoming and outgoing relationship links let you follow neighboring takeaways. The inspector is read-only, uses no external services, and closes the database after each request. If LadybugDB reports a lock, stop capture or import and reload. Stop the inspector with Ctrl+C.
 

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { copyFile, mkdir, mkdtemp, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -13,7 +14,7 @@ async function seed(path, variant) {
   try {
     await ensureSchema(connection);
     const result = await connection.query(`
-      CREATE (s:Session {id:'source', startedAt:'2026-01-01', passage:'Session summary'}),
+      CREATE (s:Session {id:'source', startedAt:'2026-01-01', passage:'${variant === "alternate" ? "Alternate summary" : "Session summary"}'}),
              (t:Takeaway {id:'idea', text:'First takeaway', scope:'project', entities:['inspector'], eventScore:0, factScore:0.91}),
              (n:Takeaway {id:'related', text:'Related takeaway'}),
              (e:Entry {id:'message', sessionId:'source', entryId:'turn', role:'user', text:'<b>Original message</b>'}),
@@ -81,7 +82,9 @@ test("inspector serves local read-only browsing from session to evidence and nei
   const html = await fetch(url);
   assert.equal(html.status, 200);
   assert.equal(html.headers.get("cache-control"), "no-store");
-  assert.match(await html.text(), /Weft Inspector/);
+  const markup = await html.text();
+  assert.match(markup, /Weft Inspector/);
+  assert.match(markup, /<select id="database"/);
   assert.equal((await fetch(`${url}/inspector.js`)).status, 200);
   const graphAsset = await fetch(`${url}/graph.js`);
   assert.equal(graphAsset.status, 200);
@@ -156,6 +159,71 @@ test("inspector serves local read-only browsing from session to evidence and nei
   assert.equal((await api("graph?id=missing")).status, 404);
   assert.equal((await api("session?id=missing")).status, 404);
   assert.equal((await api("session?id=source%27%20OR%20true")).status, 404);
+});
+
+test("database selection is per request and limited to local or explicitly supplied files", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "weft-inspector-picker-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const checkout = join(dir, "project");
+  await mkdir(checkout);
+  execFileSync("git", ["init", "-q"], { cwd: checkout });
+  const repoDir = join(checkout, ".git", "weft");
+  const scratchDir = join(checkout, ".local", "batch");
+  await Promise.all([mkdir(repoDir), mkdir(scratchDir, { recursive: true })]);
+  await seed(join(repoDir, "memory.lbdb"));
+  const scratch = join(scratchDir, "trial.lbdb");
+  await seed(scratch, "alternate");
+  const explicit = join(dir, "extra.db");
+  const unlisted = join(dir, "unlisted.lbdb");
+  await Promise.all([
+    copyFile(scratch, join(checkout, "backup.lbdb")),
+    copyFile(scratch, explicit),
+    copyFile(scratch, unlisted),
+  ]);
+  await symlink(unlisted, join(checkout, "unlisted.lbdb"));
+
+  const oldPath = process.env.WEFT_DB_PATH;
+  delete process.env.WEFT_DB_PATH;
+  try {
+    const { server, url } = await startInspector(checkout, 0, [explicit]);
+    t.after(() => new Promise((resolve) => server.close(resolve)));
+    const api = (route) =>
+      fetch(`${url}/api/${route}`, { headers: { "x-weft-inspector": "1" } });
+    const get = async (route) => {
+      const response = await api(route);
+      const data = await response.json();
+      assert.equal(response.status, 200, data.error);
+      return data;
+    };
+    assert.equal((await fetch(`${url}/api/databases`)).status, 403);
+    const databases = await get("databases");
+    assert.deepEqual(
+      databases.map(({ label }) => label),
+      [
+        "Repository memory",
+        join("..", "extra.db"),
+        join(".local", "batch", "trial.lbdb"),
+        "backup.lbdb",
+      ],
+    );
+    const [, extra, trial] = databases;
+    assert.equal(
+      (await get(`sessions?db=${trial.id}`)).items[0].preview,
+      "Alternate summary",
+    );
+    assert.equal(
+      (await get(`session?id=source&db=${extra.id}`)).passage,
+      "Alternate summary",
+    );
+    assert.equal((await get("sessions")).items[0].preview, "Session summary");
+    assert.equal(
+      (await api(`overview?db=${encodeURIComponent(unlisted)}`)).status,
+      400,
+    );
+  } finally {
+    if (oldPath === undefined) delete process.env.WEFT_DB_PATH;
+    else process.env.WEFT_DB_PATH = oldPath;
+  }
 });
 
 test("overview includes the whole small memory graph, using stored keys and directions", async (t) => {

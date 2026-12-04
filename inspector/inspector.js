@@ -28,8 +28,12 @@ function section(title, { items, more }, render, empty) {
   return result;
 }
 
+const databaseId = new URLSearchParams(location.search).get("db");
+
 async function api(kind, params, signal) {
-  const response = await fetch(`/api/${kind}?${new URLSearchParams(params)}`, {
+  const query = new URLSearchParams(params);
+  if (databaseId !== null) query.set("db", databaseId);
+  const response = await fetch(`/api/${kind}?${query}`, {
     headers: { "x-weft-inspector": "1" },
     signal,
   });
@@ -331,6 +335,32 @@ async function showSelection() {
   }
 }
 
+const databasePicker = document.querySelector("#database");
+async function loadDatabases() {
+  try {
+    const databases = await api("databases");
+    const options = databases.map(({ id, label }) => new Option(label, id));
+    if (databaseId !== null && !databases.some(({ id }) => id === databaseId)) {
+      const unavailable = new Option("Database unavailable", databaseId);
+      unavailable.disabled = true;
+      options.unshift(unavailable);
+    }
+    databasePicker.replaceChildren(...options);
+    databasePicker.value = databaseId ?? databases[0].id;
+    databasePicker.disabled = false;
+  } catch {
+    databasePicker.replaceChildren(new Option("Could not load databases"));
+  }
+}
+
+databasePicker.addEventListener("change", () => {
+  const url = new URL(location.href);
+  url.searchParams.set("db", databasePicker.value);
+  // Open a fresh page so the old session list, graph and item IDs don't carry over.
+  url.hash = "";
+  location.assign(url);
+});
+loadDatabases();
 moreSessions.addEventListener("click", loadSessions);
 window.addEventListener("hashchange", showSelection);
 loadSessions();

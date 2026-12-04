@@ -106,10 +106,14 @@ if (command === "bench") {
     console.error(`weft: ${error.message}`);
     process.exitCode = 1;
   }
-} else if (command === "inspect" && flag === undefined) {
+} else if (command === "inspect") {
   try {
     const { startInspector } = await import("../lib/inspector.mjs");
-    const { url, dbPath } = await startInspector(process.cwd());
+    const { url, dbPath } = await startInspector(
+      process.cwd(),
+      0,
+      flag === undefined ? [] : [flag, ...extra],
+    );
     console.log(`Weft inspector: ${url}\nDatabase: ${dbPath}`);
   } catch (error) {
     console.error(`weft: ${error.message}`);
@@ -121,7 +125,7 @@ if (command === "bench") {
   (flag !== undefined && flag !== "--upgrade-v7" && flag !== "--upgrade-v8")
 ) {
   console.error(
-    "Usage: weft init [--upgrade-v7 | --upgrade-v8]\n       weft intake [project-directory | --resume batch-directory]\n       weft setup-agent pi [project-directory]\n       weft estimate <reviewed-batch-directory>\n       weft process <reviewed-batch-directory> --approve\n       weft inspect\n       weft bench {open,check,run} FIXTURE --harness {pi,opencode} --setup {none,current,candidate}",
+    "Usage: weft init [--upgrade-v7 | --upgrade-v8]\n       weft intake [project-directory | --resume batch-directory]\n       weft setup-agent pi [project-directory]\n       weft estimate <reviewed-batch-directory>\n       weft process <reviewed-batch-directory> --approve\n       weft inspect [database-file ...]\n       weft bench {open,check,run} FIXTURE --harness {pi,opencode} --setup {none,current,candidate}",
   );
   process.exitCode = 1;
 } else {

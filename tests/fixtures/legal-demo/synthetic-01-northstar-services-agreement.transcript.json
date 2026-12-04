@@ -1,0 +1,8 @@
+[
+  {
+    "id": "synthetic-01-northstar-services-agreement-text",
+    "role": "user",
+    "text": "# Services Agreement | NS-104\nFictional demo document · Executed 10 January 2026\n\n1. Parties. Alder House Ltd (“Alder”) appoints Northstar Systems Ltd (“Northstar”) to provide rollout support under written statements of work.\n2. Term. The initial term ends on 31 December 2026 and renews for one year unless either party gives at least 90 days’ written notice of non-renewal before the current term ends.\n3. Services. Each statement of work sets out deliverables, milestones and fees.\n4. Notices. Notices under this agreement must be in writing and delivered to the receiving party’s contracts manager.\n5. Termination. Either party may terminate this agreement before the end of the current term on 30 days’ written notice to the other party.\n6. Changes. An amendment takes effect only when signed by both parties.\n\nSigned for Alder House Ltd: Mira Vale  \nSigned for Northstar Systems Ltd: Evan Reed",
+    "origin": "new"
+  }
+]
