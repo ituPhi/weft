@@ -4,6 +4,8 @@ User-facing changes, newest first. [How Weft versions and releases work](docs/re
 
 ## Unreleased
 
+## 0.2.0 — 2026-12-07
+
 ### Added
 
 - The inspector dashboard shows project totals, how many insights have cited evidence, and up to three relationships between insights from different sources.
@@ -19,6 +21,8 @@ User-facing changes, newest first. [How Weft versions and releases work](docs/re
 
 - Explicit memory database paths now preserve the owning repository's identity when importing sessions or nominating cross-session links.
 - Decisions API calls retry up to twice on HTTP 503 during classification and relationship review.
+
+**Database compatibility:** Schema stays at v9. Existing v9 databases do not need a migration or reimport. For older databases, follow the v9 upgrade guidance below.
 
 ## 0.1.0 — 2026-12-02
 
