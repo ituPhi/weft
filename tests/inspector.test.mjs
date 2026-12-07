@@ -32,7 +32,16 @@ async function seed(path, variant) {
              (i)-[:CONFLICTS_WITH]->(i)
     `);
     result.close();
-    if (variant === "many-nodes") {
+    if (variant === "cross-session") {
+      const edges = await connection.query(`
+        MATCH (s:Session {id:'source'}), (a:Takeaway {id:'idea'}), (b:Takeaway {id:'related'}), (c:Takeaway {id:'second-hop'})
+        CREATE (other:Session {id:'other', startedAt:'2026-01-02'}),
+               (other)-[:HAS_TAKEAWAY]->(b), (s)-[:HAS_TAKEAWAY]->(c),
+               (a)-[:CORRECTS]->(b), (b)-[:ADDS_DETAIL]->(a), (b)-[:ADDS_DETAIL]->(a),
+               (c)-[:ANSWERS]->(a)
+      `);
+      edges.close();
+    } else if (variant === "many-nodes") {
       const fanout = await connection.query(`
         MATCH (b:Takeaway {id:'busy'})
         UNWIND range(1, 1001) AS number
@@ -86,11 +95,26 @@ test("inspector serves local read-only browsing from session to evidence and nei
   assert.match(markup, /Weft Inspector/);
   assert.match(markup, /<select id="database"/);
   assert.equal((await fetch(`${url}/inspector.js`)).status, 200);
+  const font = await fetch(`${url}/fonts/geist-latin-wght-normal.woff2`);
+  assert.equal(font.headers.get("content-type"), "font/woff2");
+  assert.equal(
+    Buffer.from(await font.arrayBuffer()).toString("ascii", 0, 4),
+    "wOF2",
+  );
   const graphAsset = await fetch(`${url}/graph.js`);
   assert.equal(graphAsset.status, 200);
   assert.match(graphAsset.headers.get("content-type"), /^text\/javascript/);
   assert.equal((await fetch(`${url}/api/graph?id=idea`)).status, 403);
   assert.equal((await fetch(`${url}/api/sessions`)).status, 403);
+  assert.equal((await fetch(`${url}/api/dashboard`)).status, 403);
+  // Totals include insights outside the graph's 1,000-node sample.
+  assert.deepEqual(await get("dashboard"), {
+    sessions: 1,
+    insights: 1006,
+    entries: 2,
+    citedInsights: 1,
+    connections: [],
+  });
   assert.equal(
     (await fetch(`${url}/api/sessions`, { method: "POST" })).status,
     405,
@@ -159,6 +183,22 @@ test("inspector serves local read-only browsing from session to evidence and nei
   assert.equal((await api("graph?id=missing")).status, 404);
   assert.equal((await api("session?id=missing")).status, 404);
   assert.equal((await api("session?id=source%27%20OR%20true")).status, 404);
+});
+
+test("dashboard highlights three distinct cross-session links in stored direction", async (t) => {
+  const { get } = await openInspector(t, "cross-session");
+  const { connections } = await get("dashboard");
+  assert.deepEqual(
+    connections.map((p) => [p.fromId, p.relation, p.toId]),
+    [
+      ["related", "ADDS_DETAIL", "idea"],
+      ["idea", "CORRECTS", "related"],
+      ["related", "REPEATS", "idea"],
+    ],
+  );
+  assert.equal(connections[0].fromDate, "2026-01-02");
+  assert.equal(connections[0].toDate, "2026-01-01");
+  assert.equal(connections[0].toText, "First takeaway");
 });
 
 test("database selection is per request and limited to local or explicitly supplied files", async (t) => {

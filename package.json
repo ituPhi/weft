@@ -36,6 +36,7 @@
   "dependencies": {
     "@ladybugdb/core": "^0.23.0",
     "@opencode-ai/plugin": "1.19.6",
+    "marked": "18.0.11",
     "typebox": "1.4.7"
   }
 }

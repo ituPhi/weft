@@ -1,7 +1,9 @@
+import { kindName, readableName } from "./graph.js";
+
 const KINDS = {
-  session: ["Sessions", "#77e2ce", "M-7 0 0-7 7 0 0 7Z"],
-  takeaway: ["Takeaways", "#ffd382", "M0-7A7 7 0 1 0 0 7A7 7 0 1 0 0-7"],
-  entry: ["Entries", "#cbb8ff", "M-5-5H5V5H-5Z"],
+  session: ["Sources", "#77e2ce", "M-7 0 0-7 7 0 0 7Z"],
+  takeaway: ["Insights", "#ffd382", "M0-7A7 7 0 1 0 0 7A7 7 0 1 0 0-7"],
+  entry: ["Parts", "#cbb8ff", "M-5-5H5V5H-5Z"],
   finding: ["Findings", "#ff9fae", "M0-7 7 6H-7Z"],
 };
 const SVG = "http://www.w3.org/2000/svg";
@@ -11,7 +13,7 @@ const label = (node) => node.label || String(node.id);
 const styles = `
 body:has(.weft-overview) { overflow:hidden; }
 body:has(.weft-overview) :is(.mast,.rail) { display:none; }
-section.weft-overview { --surface:#141c23; --rule:#303b44; --text:#eff3f5; --muted:#a9b8c3; --pad:clamp(16px,2vw,32px); color-scheme:dark; position:fixed; inset:0; z-index:1; display:grid; grid-template-rows:auto minmax(0,1fr); background:var(--surface); color:var(--text); font:14px/1.5 Arial,sans-serif; }
+section.weft-overview { --rule:var(--line); --text:var(--ink); --pad:clamp(16px,2vw,32px); color-scheme:dark; position:fixed; inset:0; z-index:1; display:grid; grid-template-rows:auto minmax(0,1fr); background:var(--surface); color:var(--text); font:14px/1.5 var(--sans, Arial, sans-serif); }
 .weft-overview :is(button,select,summary,a):focus-visible { outline:2px solid #88dac8; outline-offset:2px; }
 .weft-overview button,.weft-overview select { color:var(--text); background:#1b252d; border:1px solid var(--rule); border-radius:6px; padding:6px 12px; font:inherit; }
 .weft-overview button:hover,.weft-overview select:hover { background:#25313a; }
@@ -55,7 +57,7 @@ section.weft-overview { --surface:#141c23; --rule:#303b44; --text:#eff3f5; --mut
 .weft-overview .wo-detail { min-height:0; padding:20px var(--pad); overflow:auto; border-inline-start:1px solid var(--rule); }
 .weft-overview .wo-panel-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; }
 .weft-overview .wo-panel-head button { width:32px; height:32px; padding:0; border:0; background:transparent; text-align:center; font-size:20px; color:var(--muted); }
-.weft-overview .wo-kicker { color:#b5c9c7; font:600 11px/1.4 Arial,sans-serif; text-transform:uppercase; letter-spacing:.12em; }
+.weft-overview .wo-kicker { color:#b5c9c7; font:600 11px/1.4 var(--sans, Arial, sans-serif); text-transform:uppercase; letter-spacing:.12em; }
 .weft-overview .wo-detail>h3 { margin:0 0 20px; font-size:22px; line-height:1.3; font-weight:600; letter-spacing:-.025em; }
 .weft-overview .wo-detail button { white-space:normal; overflow-wrap:anywhere; }
 .weft-overview .wo-detail a { color:#9edbcf; }
@@ -76,7 +78,7 @@ section.weft-overview { --surface:#141c23; --rule:#303b44; --text:#eff3f5; --mut
 .weft-overview .wo-edge { fill:none; stroke:#829db4; stroke-opacity:.39; stroke-width:1; vector-effect:non-scaling-stroke; pointer-events:none; }
 .weft-overview .wo-edge[data-related] { stroke:#f9d490; stroke-opacity:.92; stroke-width:1.6; }
 .weft-overview .wo-edge-hit { fill:none; stroke:transparent; stroke-width:14; vector-effect:non-scaling-stroke; pointer-events:stroke; cursor:pointer; }
-.weft-overview .wo-edge-caption { pointer-events:none; font:600 12px Arial,sans-serif; fill:#ffe1a6; stroke:#0b141f; stroke-width:5px; stroke-linejoin:round; paint-order:stroke; }
+.weft-overview .wo-edge-caption { pointer-events:none; font:600 12px var(--sans, Arial, sans-serif); fill:#ffe1a6; stroke:#0b141f; stroke-width:5px; stroke-linejoin:round; paint-order:stroke; }
 .weft-overview .wo-node { cursor:pointer; }
 .weft-overview .wo-node .wo-mark { stroke:#0b141f; stroke-width:1.3; }
 .weft-overview .wo-node .wo-ring { fill:transparent; }
@@ -274,12 +276,12 @@ function drawNodeLabels(group, map, orderedNodes, reservedBox, measure) {
   if (!ctm || !width || !height) return;
   const { a: scale, e, f } = ctm;
   if (!scale || !measure) return;
+  const { fontSize, fontFamily } = getComputedStyle(group);
+  measure.font = `${fontSize} ${fontFamily}`;
 
   // Cancel the graph transform once, so placement, text and halo use CSS pixels.
   const layer = svg("g", {
     transform: `translate(${(left - e) / scale} ${(top - f) / scale}) scale(${1 / scale})`,
-    "font-family": "Arial, sans-serif",
-    "font-size": 13,
     fill: "#dae6ee",
     stroke: "#0b141f",
     "stroke-width": 2,
@@ -408,7 +410,7 @@ export function renderOverview(graph, takeawayProperties, linkProbabilities) {
   layout(nodes);
 
   const root = el("section", null, "weft-overview");
-  root.setAttribute("aria-label", "Database graph");
+  root.setAttribute("aria-label", "Project graph");
   const head = el("header", null, "wo-head");
   const tools = el("div", null, "wo-tools");
   const kinds = el("div", null, "wo-filters");
@@ -431,8 +433,11 @@ export function renderOverview(graph, takeawayProperties, linkProbabilities) {
   const edgeGroup = svg("g");
   const nodeGroup = svg("g");
   const measure = document.createElement("canvas").getContext("2d");
-  if (measure) measure.font = "13px Arial, sans-serif";
-  const labels = svg("g", { "pointer-events": "none", "aria-hidden": "true" });
+  const labels = svg("g", {
+    "pointer-events": "none",
+    "aria-hidden": "true",
+    "font-size": 13,
+  });
   const caption = svg("g", { class: "wo-edge-caption", "aria-hidden": "true" });
   const verb = svg("text", { "text-anchor": "middle", y: -9 });
   const arrow = svg("path", { d: "M-4-3 4 0 -4 3Z" });
@@ -448,10 +453,10 @@ export function renderOverview(graph, takeawayProperties, linkProbabilities) {
   layers.append(el("summary", "Relationship layers"), relationFilters);
   const title = el("div", null, "wo-title");
   const crumb = el("div", null, "wo-crumb");
-  const exit = el("a", "Sessions");
+  const exit = el("a", "Sources");
   exit.href = "#";
   crumb.append(el("b", "Weft"), el("span", "/"), exit);
-  title.append(crumb, el("h2", "Memory graph"), stats);
+  title.append(crumb, el("h2", "Project graph"), stats);
   const options = el("div", null, "wo-options");
   options.append(el("strong", "Node types", "wo-kicker"), kinds, layers);
   if (document.fullscreenEnabled) {
@@ -578,7 +583,7 @@ export function renderOverview(graph, takeawayProperties, linkProbabilities) {
   }
   const relations = [...new Set(edges.map(({ relation }) => relation))].sort();
   for (const relation of relations)
-    filter(relationFilters, relation, relation, hiddenRelations);
+    filter(relationFilters, readableName(relation), relation, hiddenRelations);
   layers.hidden = !relations.length;
 
   // Give parallel and reciprocal relationships distinct hit targets.
@@ -636,7 +641,7 @@ export function renderOverview(graph, takeawayProperties, linkProbabilities) {
       transform: `translate(${node.x} ${node.y})`,
     });
     const title = svg("title");
-    title.textContent = `${node.kind}: ${label(node)}`;
+    title.textContent = `${kindName(node.kind)}: ${label(node)}`;
     mark.append(
       title,
       svg("circle", { class: "wo-ring", r: 11 }),
@@ -725,7 +730,11 @@ export function renderOverview(graph, takeawayProperties, linkProbabilities) {
       "Close panel",
     );
     const panelHead = el("div", null, "wo-panel-head");
-    const kind = el("span", pinned ? "Relationship" : node.kind, "wo-kicker");
+    const kind = el(
+      "span",
+      pinned ? "Relationship" : kindName(node.kind),
+      "wo-kicker",
+    );
     if (node) kind.style.color = KINDS[node.kind][1];
     panelHead.append(kind, close);
     detail.append(panelHead);
@@ -744,7 +753,11 @@ export function renderOverview(graph, takeawayProperties, linkProbabilities) {
         ["To", pinned.b],
       ]) {
         const stop = el("div", null, "wo-stop");
-        const kind = el("span", `${role} · ${endpoint.kind}`, "wo-note");
+        const kind = el(
+          "span",
+          `${role} · ${kindName(endpoint.kind)}`,
+          "wo-note",
+        );
         const button = control(label(endpoint), () => inspect(endpoint));
         button.className = "wo-endpoint";
         stop.append(kindMark(endpoint.kind), kind, button);
@@ -767,7 +780,7 @@ export function renderOverview(graph, takeawayProperties, linkProbabilities) {
     if (route) {
       const link = el(
         "a",
-        route === "graph" ? "Open takeaway graph ↗" : "Open session ↗",
+        route === "graph" ? "Open insight graph ↗" : "Open source ↗",
       );
       link.href = `#${new URLSearchParams({ [route]: node.id })}`;
       const action = el("p");
@@ -777,7 +790,7 @@ export function renderOverview(graph, takeawayProperties, linkProbabilities) {
     if (node.kind === "takeaway") {
       const properties = el("details");
       properties.append(
-        el("summary", "Takeaway properties"),
+        el("summary", "Insight properties"),
         takeawayProperties(node),
       );
       detail.append(properties);
@@ -819,11 +832,6 @@ export function renderOverview(graph, takeawayProperties, linkProbabilities) {
 
   function relationName(edge) {
     return readableName(edge.relation);
-  }
-
-  function readableName(name) {
-    const words = name.toLowerCase().replaceAll("_", " ");
-    return words.charAt(0).toUpperCase() + words.slice(1);
   }
 
   function scheduleLabels() {
@@ -972,6 +980,16 @@ export function renderOverview(graph, takeawayProperties, linkProbabilities) {
       if (drag?.id === pointerId) drag = undefined;
     });
   }
+  // A direct graph link can paint once with the fallback font. Refit cached
+  // label widths after the bundled face is available.
+  document.fonts.ready.then(() => {
+    if (!map.isConnected) return;
+    for (const node of nodes) {
+      node.caption = undefined;
+      node.expandedCaption = undefined;
+    }
+    scheduleLabels();
+  });
   new ResizeObserver(scheduleLabels).observe(map);
   refresh();
   fit();

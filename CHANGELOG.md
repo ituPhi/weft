@@ -4,6 +4,22 @@ User-facing changes, newest first. [How Weft versions and releases work](docs/re
 
 ## Unreleased
 
+### Added
+
+- The inspector dashboard shows project totals, how many insights have cited evidence, and up to three relationships between insights from different sources.
+- Open multiple local memory databases with `weft inspect` and switch between them in the inspector.
+- The Pi session picker shows declared parent and fork relationships so you can review related sessions together.
+
+### Changed
+
+- The inspector makes it easier to move between sources, insights, and evidence. Source summaries and cited messages render Markdown, and graph labels and relationship controls are easier to read.
+- The reviewed import and query-only Pi guides make it clearer how to select sessions, import them, and verify claims against cited evidence.
+
+### Fixed
+
+- Explicit memory database paths now preserve the owning repository's identity when importing sessions or nominating cross-session links.
+- Decisions API calls retry up to twice on HTTP 503 during classification and relationship review.
+
 ## 0.1.0 — 2026-12-02
 
 ### Changed

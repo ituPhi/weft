@@ -8,13 +8,31 @@ const key = ({ kind, id }) => JSON.stringify([kind, String(id)]);
 const name = (node) => node.label || String(node.id);
 let nextGraph = 0;
 
+export function kindName(kind) {
+  return (
+    { session: "Source", entry: "Part", takeaway: "Insight" }[kind] ?? kind
+  );
+}
+
+export function readableName(name) {
+  const words = name
+    .toLowerCase()
+    .replaceAll("_", " ")
+    .replace(/\bentry\b/g, "part")
+    .replace(/\bentries\b/g, "parts")
+    .replace(/\btakeaways?\b/g, (word) =>
+      word === "takeaways" ? "insights" : "insight",
+    );
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 const styles = `
-.weft-graph { color-scheme: dark; color: #f1f5f9; background: #101723; border: 1px solid #364457; border-radius: 1rem; overflow: hidden; min-width: 0; font: 14px/1.5 system-ui, sans-serif; }
+.weft-graph { color-scheme: dark; color: #f1f5f9; background: #101723; border: 1px solid #364457; border-radius: 1rem; overflow: hidden; min-width: 0; font: 14px/1.5 var(--sans, system-ui, sans-serif); }
 .weft-graph *, .weft-graph *::before { box-sizing: border-box; }
 .weft-graph .wg-head, .weft-graph .wg-index { padding: 1rem; }
 .weft-graph .wg-head { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.35rem .8rem; align-items:center; background:linear-gradient(115deg,#1c2b38,#101723); }
 .weft-graph .wg-head h3, .weft-graph .wg-head p { color: inherit; margin: 0; grid-column:1/-1; }
-.weft-graph .wg-head h3 { font:600 .76rem/1.5 ui-monospace,monospace; letter-spacing:.11em; text-transform:uppercase; }
+.weft-graph .wg-head h3 { font:550 .76rem/1.5 var(--sans); letter-spacing:.065em; text-transform:uppercase; }
 .weft-graph .wg-head button { text-decoration:none; border:1px solid #526274; border-radius:.45rem; padding:.25rem .65rem; font-size:.8rem; white-space:nowrap; }
 @media(max-width:36rem) { .weft-graph .wg-head { grid-template-columns:1fr; } .weft-graph .wg-head button { justify-self:start; } }
 .weft-graph .wg-head p { color: #c1ccdb; overflow-wrap: anywhere; }
@@ -208,9 +226,10 @@ function drawEdges(edges, positions, width, height, markerId) {
       x,
       y: Math.max(18, Math.min(y - 4, height - 12)),
     });
-    const letters = [...relation];
+    const caption = readableName(relation);
+    const letters = [...caption];
     label.textContent =
-      letters.length > 20 ? `${letters.slice(0, 19).join("")}…` : relation;
+      letters.length > 20 ? `${letters.slice(0, 19).join("")}…` : caption;
     labels.append(label);
   }
   picture.append(labels);
@@ -255,12 +274,12 @@ export function renderGraph(graph, focusId, onEvidence) {
     header.append(
       el(
         "p",
-        "Follow a takeaway to explore, or select an entry to read its evidence.",
+        "Follow an insight to explore, or select a part to read the cited text.",
       ),
     );
     const legend = el("div", null, "wg-legend");
     for (const kind of KINDS) {
-      const badge = el("span", kind, "wg-kind");
+      const badge = el("span", kindName(kind), "wg-kind");
       badge.dataset.kind = kind;
       legend.append(badge);
     }
@@ -309,7 +328,7 @@ export function renderGraph(graph, focusId, onEvidence) {
       const action = nodeAction(node, onEvidence);
       action.className = "wg-name";
       action.title = name(node);
-      card.append(el("div", node.kind, "wg-kind"), action);
+      card.append(el("div", kindName(node.kind), "wg-kind"), action);
       canvas.append(card);
     }
     viewport.append(canvas);
@@ -319,7 +338,7 @@ export function renderGraph(graph, focusId, onEvidence) {
   if (nodes.length) {
     const list = el("ul");
     for (const node of nodes) {
-      const row = el("li", `${node.kind}: `);
+      const row = el("li", `${kindName(node.kind)}: `);
       row.append(nodeAction(node, onEvidence));
       list.append(row);
     }
@@ -333,7 +352,7 @@ export function renderGraph(graph, focusId, onEvidence) {
       row.append(
         endpoint(edge.source),
         " — ",
-        el("span", edge.relation, "wg-relation"),
+        el("span", readableName(edge.relation), "wg-relation"),
         " → ",
         endpoint(edge.target),
       );
@@ -343,7 +362,7 @@ export function renderGraph(graph, focusId, onEvidence) {
 
     function endpoint(ref) {
       const node = byKey.get(key(ref)) ?? ref;
-      const label = el("span", `${ref.kind}: `);
+      const label = el("span", `${kindName(ref.kind)}: `);
       label.append(nodeAction(node, onEvidence));
       return label;
     }

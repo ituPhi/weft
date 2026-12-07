@@ -1,3 +1,4 @@
+import { markdown } from "./markdown.js";
 import { renderGraph } from "./graph.js";
 import { renderOverview } from "./overview.js";
 
@@ -17,6 +18,37 @@ function link(kind, id, label) {
 
 function meta(...parts) {
   return element("p", parts.filter(Boolean).join(" · "), "label");
+}
+
+const dates = new Intl.DateTimeFormat(undefined, {
+  dateStyle: "medium",
+  timeZone: "UTC",
+});
+function displayDate(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : dates.format(date);
+}
+
+function sessionTitle(text, id) {
+  // Make descriptive slugs readable, without rewriting UUIDs or stored text.
+  const slug = /^[a-z]+(?:-[a-z0-9]+)+$/.test(id) && !/^[0-9a-f-]+$/.test(id);
+  const line =
+    text?.trim().split("\n", 1)[0] ||
+    (slug ? id[0].toUpperCase() + id.slice(1).replaceAll("-", " ") : id);
+  return line.length > 120 ? `${line.slice(0, 119)}…` : line;
+}
+
+function disclosure(title, ...content) {
+  const panel = element("details", null, "disclosure");
+  panel.append(element("summary", title), ...content);
+  return panel;
+}
+
+function back(href, label) {
+  const anchor = element("a", `← ${label}`, "back");
+  anchor.href = href;
+  return anchor;
 }
 
 function section(title, { items, more }, render, empty) {
@@ -58,23 +90,31 @@ function markSession(id) {
 
 async function loadSessions() {
   moreSessions.disabled = true;
-  status.textContent = "Loading sessions…";
+  status.textContent = "Loading sources…";
   try {
     const { items, more } = await api("sessions", { offset });
     for (const session of items) {
       const item = element("li");
-      const anchor = link("session", session.id, session.preview || session.id);
+      const anchor = link("session", session.id);
       anchor.dataset.id = session.id;
-      item.append(anchor, meta(session.startedAt, session.cwd));
+      anchor.append(
+        element(
+          "span",
+          sessionTitle(session.preview, session.id),
+          "session-name",
+        ),
+        element("span", displayDate(session.startedAt), "label"),
+      );
+      item.append(anchor);
       sessions.append(item);
     }
     markSession(activeSession);
     offset += items.length;
     moreSessions.hidden = !more;
-    moreSessions.textContent = "Load older sessions";
+    moreSessions.textContent = "Load older sources";
     status.textContent = offset
       ? ""
-      : "No sessions yet. Import a reviewed session to explore its graph.";
+      : "No sources yet. Import reviewed material to explore it here.";
   } catch (error) {
     status.textContent = error.message;
     moreSessions.hidden = false;
@@ -84,24 +124,141 @@ async function loadSessions() {
   }
 }
 
+const relationshipQuestions = {
+  ADDS_DETAIL: "What does this clarify?",
+  ANSWERS: "What does this answer?",
+  CORRECTS: "What does this correct?",
+  SUPERSEDES: "What does this replace?",
+  CONFLICTS_WITH: "What does this disagree with?",
+  REPEATS: "Where else is this mentioned?",
+};
+
+function acrossSessions(pairs) {
+  const panel = element("section", null, "across");
+  panel.append(element("h3", "Related insights"));
+  if (!pairs.length) {
+    panel.append(
+      meta(
+        "No related insights from different sources yet. Browse a source below to read its insights.",
+      ),
+    );
+    return panel;
+  }
+  panel.append(
+    meta(
+      "Select an insight to read its evidence. Expand a question to see the related insight.",
+    ),
+  );
+  const list = element("ul");
+  function insight(id, text, date) {
+    const preview =
+      text?.length > 240 ? text.slice(0, 240).trimEnd() + "…" : text;
+    const block = element("div");
+    block.append(
+      link("takeaway", id, preview || id),
+      meta(displayDate(date) || "Undated source"),
+    );
+    return block;
+  }
+  for (const group of Map.groupBy(pairs, (pair) => pair.fromId).values()) {
+    const { fromId, fromText, fromDate } = group[0];
+    const row = element("li");
+    row.append(insight(fromId, fromText, fromDate));
+    for (const [relation, targets] of Map.groupBy(
+      group,
+      (pair) => pair.relation,
+    )) {
+      const fold = element("details");
+      fold.append(
+        element(
+          "summary",
+          relationshipQuestions[relation] ?? "Which insights are related?",
+        ),
+      );
+      for (const { toId, toText, toDate } of targets)
+        fold.append(insight(toId, toText, toDate));
+      row.append(fold);
+    }
+    list.append(row);
+  }
+  panel.append(list);
+  return panel;
+}
+
+async function loadDashboard(signal) {
+  const panel = document.querySelector("#dashboard-data");
+  try {
+    const totals = await api("dashboard", {}, signal);
+    if (signal.aborted) return;
+    const counts = element("dl", null, "dash-counts");
+    const number = new Intl.NumberFormat();
+    for (const [label, count] of [
+      ["Sources", totals.sessions],
+      ["Insights", totals.insights],
+      ["Parts", totals.entries],
+    ]) {
+      const metric = element("div");
+      metric.append(element("dt", label), element("dd", number.format(count)));
+      counts.append(metric);
+    }
+    const coverage = element("div", null, "coverage");
+    coverage.append(element("h3", "Evidence coverage"));
+    if (totals.insights) {
+      const bar = element("progress");
+      bar.max = totals.insights;
+      bar.value = totals.citedInsights;
+      bar.setAttribute("aria-label", "Insights with cited evidence");
+      coverage.append(
+        bar,
+        element(
+          "p",
+          `${number.format(totals.citedInsights)} of ${number.format(totals.insights)} insights cite at least one part.`,
+        ),
+      );
+    } else {
+      coverage.append(element("p", "No insights to check yet."));
+    }
+    const band = element("div", null, "dash-band");
+    band.append(counts, coverage);
+    panel.replaceChildren(band, acrossSessions(totals.connections));
+  } catch {
+    if (signal.aborted) return;
+    const retry = element("button", "Retry dashboard");
+    retry.onclick = () => {
+      retry.disabled = true;
+      loadDashboard(signal);
+    };
+    panel.replaceChildren(meta("The dashboard is unavailable."), retry);
+  }
+}
+
 function renderSession(session) {
   const takeawayList = section(
-    "Takeaways",
+    "Insights",
     session.takeaways,
     (takeaway) => {
-      const item = element("article");
-      item.append(link("graph", takeaway.id, takeaway.preview || takeaway.id));
+      const item = element("article", null, "insight-row");
+      item.append(
+        link("takeaway", takeaway.id, takeaway.preview || takeaway.id),
+      );
       return item;
     },
-    "This session has no imported takeaways.",
+    "No insights were imported for this source.",
   );
   return [
-    element("p", "Source record", "eyebrow"),
-    element("h2", "Session"),
-    meta(session.id, session.startedAt, session.cwd),
-    element("p", session.passage || "No session passage.", "prose"),
-    ...(session.passageClipped ? [meta("Passage shortened for display.")] : []),
+    back("#", "Sources"),
+    element("p", "Source", "eyebrow"),
+    element("h2", sessionTitle(session.passage, session.id)),
+    meta(displayDate(session.startedAt)),
     takeawayList,
+    disclosure(
+      "Source record",
+      meta(session.id, session.startedAt, session.cwd),
+      markdown(session.passage || "No source summary."),
+      ...(session.passageClipped
+        ? [meta("Summary shortened for display.")]
+        : []),
+    ),
   ];
 }
 
@@ -134,7 +291,7 @@ function probabilities(values, displayName) {
 function takeawayProperties(t) {
   const box = element("section", null, "takeaway-props");
   box.append(
-    element("h3", "Takeaway properties"),
+    element("h3", "Classification"),
     element("p", `Luna scope label: ${t.scope ?? "Not recorded"}`),
     element("h4", "Luna classification · P(yes)"),
   );
@@ -188,25 +345,32 @@ function takeawayProperties(t) {
 function renderTakeaway(takeaway, graph) {
   const evidence = new Map();
   const citations = section(
-    "Cited messages",
+    "Source evidence",
     takeaway.citations,
     (citation) => {
       const item = element("article");
       item.tabIndex = -1;
       evidence.set(citation.nodeId, item);
       item.append(
-        meta(
-          citation.role,
-          citation.timestamp,
-          `Entry ${citation.id}`,
-          `Session ${citation.sessionId}`,
+        meta(citation.role || "Part", displayDate(citation.timestamp)),
+        markdown(citation.text || "No message text."),
+        disclosure(
+          "Citation details",
+          meta(
+            `Part ${citation.id}`,
+            `Source ${citation.sessionId}`,
+            citation.timestamp,
+          ),
+          disclosure(
+            "Original text",
+            element("pre", citation.text || "", "source-original"),
+          ),
         ),
-        element("p", citation.text || "No message text.", "prose"),
       );
       if (citation.clipped) item.append(meta("Message shortened for display."));
       return item;
     },
-    "This takeaway has no citations.",
+    "This insight has no cited parts.",
   );
   function related(title, neighbors) {
     return section(
@@ -224,17 +388,14 @@ function renderTakeaway(takeaway, graph) {
       "No relationships in this direction.",
     );
   }
-  const source = element("p");
-  if (takeaway.sessionId)
-    source.append(
-      link("session", takeaway.sessionId, "Back to source session"),
-    );
-  else source.textContent = "No source session linked.";
+  const source = takeaway.sessionId
+    ? back(`#${new URLSearchParams({ session: takeaway.sessionId })}`, "Source")
+    : back("#", "Sources");
   const views = element("nav", null, "view-nav");
-  views.setAttribute("aria-label", "Takeaway views");
+  views.setAttribute("aria-label", "Insight views");
   for (const [kind, title] of [
-    ["graph", "Takeaway graph"],
-    ["takeaway", "Details"],
+    ["takeaway", "Evidence"],
+    ["graph", "Connections"],
   ]) {
     const anchor = link(kind, takeaway.id, title);
     anchor.className = "control";
@@ -243,8 +404,9 @@ function renderTakeaway(takeaway, graph) {
     views.append(anchor);
   }
   return [
-    element("p", "Memory explorer", "eyebrow"),
-    element("h2", graph ? "Memory graph" : "Takeaway details"),
+    source,
+    element("p", "Insight", "eyebrow"),
+    element("h2", takeaway.text || "No insight text.", "claim"),
     views,
     ...(graph
       ? [
@@ -265,21 +427,25 @@ function renderTakeaway(takeaway, graph) {
               notice.focus();
             }
           }),
-          element("h3", "Selected takeaway"),
         ]
       : []),
-    source,
-    meta(takeaway.id),
-    element("p", takeaway.text || "No takeaway text.", "prose"),
-    takeawayProperties(takeaway),
     citations,
-    related("Outgoing relationships", takeaway.outgoing),
-    related("Incoming relationships", takeaway.incoming),
+    disclosure(
+      "Related insights",
+      related("Outgoing", takeaway.outgoing),
+      related("Incoming", takeaway.incoming),
+    ),
+    disclosure(
+      "Insight properties",
+      meta(takeaway.id),
+      takeawayProperties(takeaway),
+    ),
   ];
 }
 
 let selection;
 async function showSelection() {
+  const selectionChanged = Boolean(selection);
   selection?.abort();
   selection = new AbortController();
   const { signal } = selection;
@@ -290,20 +456,13 @@ async function showSelection() {
   const launch = document.querySelector("#open-graph");
   if (overview) launch.setAttribute("aria-current", "page");
   else launch.removeAttribute("aria-current");
-  if (!overview && (!id || !["session", "takeaway", "graph"].includes(kind))) {
-    const welcome = element("div", null, "welcome");
-    welcome.append(
-      element("p", "Workspace / Project memory", "eyebrow"),
-      element("h2", "Memory explorer"),
-      element(
-        "p",
-        "Explore the whole database as a graph, or choose a session to trace one takeaway back to its evidence.",
-      ),
-    );
-    const open = element("a", "Open graph view →", "graph-launch");
-    open.href = "#graph";
-    welcome.append(open);
-    detail.replaceChildren(welcome);
+  const index =
+    !overview && (!id || !["session", "takeaway", "graph"].includes(kind));
+  document.body.classList.toggle("index-view", index);
+  if (index) {
+    detail.replaceChildren();
+    if (selectionChanged) document.querySelector(".rail").focus();
+    await loadDashboard(signal);
     return;
   }
   detail.replaceChildren(element("p", "Loading…"));
@@ -328,10 +487,14 @@ async function showSelection() {
         ? renderSession(data)
         : renderTakeaway(data, graph)),
     );
-    detail.focus();
+    detail.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
   } catch (error) {
     if (!signal.aborted)
-      detail.replaceChildren(element("p", error.message, "prose"));
+      detail.replaceChildren(
+        back("#", "Sources"),
+        element("p", error.message, "prose"),
+      );
   }
 }
 
