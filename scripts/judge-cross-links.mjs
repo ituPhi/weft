@@ -39,8 +39,6 @@ async function main() {
       "Usage: node scripts/judge-cross-links.mjs <run-directory> --approve (after reviewing all takeaway and cited evidence text in cross-link-candidates.json for upload to Luna)",
     );
   }
-  if (!process.env.OPENAI_API_KEY)
-    throw new Error("Set OPENAI_API_KEY before judging cross-links.");
   const run = resolve(arg);
   const output = join(run, "cross-links.json");
   if (
@@ -94,6 +92,8 @@ async function main() {
       return { A: to.payload, B: from.payload };
     },
   );
+  if (pairs.length && !process.env.OPENAI_API_KEY)
+    throw new Error("Set OPENAI_API_KEY before judging cross-links.");
   const checks = [];
   for (const { A, B } of pairs) {
     const { relation, probabilities } = await judgeTakeawayRelation(A, B);

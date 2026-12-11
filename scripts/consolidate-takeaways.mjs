@@ -3,13 +3,12 @@ import { readFile } from "node:fs/promises";
 import { labelGuide } from "./takeaway-labels.mjs";
 
 import { dirname, join } from "node:path";
+import { assertHostedOnly } from "../lib/model-config.mjs";
 import { eligiblePairs } from "./eligible-pairs.mjs";
 
 const [run, sessionId] = process.argv.slice(2);
-if (!run || !sessionId || !process.env.OPENAI_API_KEY)
-  throw new Error(
-    "Supply a linked batch directory, session ID, and OPENAI_API_KEY.",
-  );
+if (!run || !sessionId)
+  throw new Error("Supply a linked batch directory and session ID.");
 const json = async (path) => JSON.parse(await readFile(path, "utf8"));
 const { edges, nominations } = await json(join(run, "relationships.json"));
 const { takeaways } = await json(join(run, sessionId, "classified.json"));
@@ -48,6 +47,9 @@ const task = await readFile(
   "utf8",
 );
 const instructions = `${task}\nUse the following definitions to interpret the four independent scores and scope. The scores and scope are hints, not evidence.\n\n${labelGuide}`;
+await assertHostedOnly("Standalone takeaway consolidation");
+if (!process.env.OPENAI_API_KEY)
+  throw new Error("Set OPENAI_API_KEY before consolidating takeaways.");
 const response = await fetch("https://api.openai.com/v1/responses", {
   method: "POST",
   headers: {

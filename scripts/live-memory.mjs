@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { Connection, Database } from "@ladybugdb/core";
+import { schemaVersion } from "../dist/schema.js";
 import {
   finishFinding,
   pendingPacketById,
@@ -13,8 +14,6 @@ import {
   pendingLimit,
 } from "../lib/live-worker.mjs";
 import { requireRepoMemory } from "../lib/repo-memory.mjs";
-
-const expectedSchema = 9;
 
 async function withMemory(dbPath, readOnly, run) {
   const db = new Database(dbPath, 0, true, readOnly);
@@ -40,10 +39,10 @@ async function withMemory(dbPath, readOnly, run) {
         if (
           extra ||
           schema?.id !== "weft" ||
-          schema.version !== expectedSchema
+          schema.version !== schemaVersion
         ) {
           throw new Error(
-            `Expected Weft schema v${expectedSchema}. Run \`weft init\` or perform the explicit migration first.`,
+            `Expected Weft schema v${schemaVersion}. Run \`weft init\` or perform the explicit migration first.`,
           );
         }
       } finally {

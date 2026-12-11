@@ -6,6 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { Connection, Database } from "@ladybugdb/core";
 import { ensureSchema } from "../dist/schema.js";
+import { classification } from "../inspector/classification.js";
 import { startInspector } from "../lib/inspector.mjs";
 
 async function seed(path, variant) {
@@ -32,7 +33,16 @@ async function seed(path, variant) {
              (i)-[:CONFLICTS_WITH]->(i)
     `);
     result.close();
-    if (variant === "cross-session") {
+    if (variant === "legacy-classification") {
+      (await connection.query("ALTER TABLE Takeaway DROP labels")).close();
+    } else if (variant === "local-classification") {
+      (
+        await connection.query(`
+        MATCH (a:Takeaway {id:'related'}), (b:Takeaway {id:'isolated'})
+        SET a.labels = ['fact', 'howTo'], b.labels = CAST([] AS STRING[])
+      `)
+      ).close();
+    } else if (variant === "cross-session") {
       const edges = await connection.query(`
         MATCH (s:Session {id:'source'}), (a:Takeaway {id:'idea'}), (b:Takeaway {id:'related'}), (c:Takeaway {id:'second-hop'})
         CREATE (other:Session {id:'other', startedAt:'2026-01-02'}),
@@ -86,6 +96,53 @@ async function openInspector(t, variant) {
   return { url, api, get };
 }
 
+test("both inspector views distinguish hosted scores from local labels (including an empty selection)", async (t) => {
+  const { get } = await openInspector(t, "local-classification");
+  const { nodes } = await get("overview");
+  for (const [id, expected] of [
+    ["related", ["Fact", "How-to"]],
+    ["isolated", []],
+  ]) {
+    const details = await get(`takeaway?id=${id}`);
+    const overview = nodes.find(
+      (node) => node.kind === "takeaway" && node.id === id,
+    );
+    for (const takeaway of [details, overview]) {
+      assert.equal(takeaway.factScore, null);
+      assert.deepEqual(classification(takeaway), {
+        kind: "labels",
+        labels: expected,
+      });
+    }
+  }
+  assert.deepEqual(classification({ labels: null, eventScore: 0 }), {
+    kind: "scores",
+    scores: [
+      ["Event", 0],
+      ["Fact", undefined],
+      ["How-to", undefined],
+      ["Preference", undefined],
+    ],
+  });
+  assert.deepEqual(classification({ labels: null, eventScore: null }), {
+    kind: "unrecorded",
+  });
+});
+
+test("inspector can browse both views without the labels column", async (t) => {
+  const { get } = await openInspector(t, "legacy-classification");
+  const details = await get("takeaway?id=idea");
+  const { nodes } = await get("overview");
+  const overview = nodes.find(
+    (node) => node.kind === "takeaway" && node.id === "idea",
+  );
+  for (const takeaway of [details, overview]) {
+    assert.equal(takeaway.labels, null);
+    assert.equal(takeaway.factScore, 0.91);
+    assert.equal(classification(takeaway).kind, "scores");
+  }
+});
+
 test("inspector serves local read-only browsing from session to evidence and neighboring takeaways", async (t) => {
   const { url, api, get } = await openInspector(t, "many-nodes");
   const html = await fetch(url);
@@ -95,6 +152,7 @@ test("inspector serves local read-only browsing from session to evidence and nei
   assert.match(markup, /Weft Inspector/);
   assert.match(markup, /<select id="database"/);
   assert.equal((await fetch(`${url}/inspector.js`)).status, 200);
+  assert.equal((await fetch(`${url}/classification.js`)).status, 200);
   const font = await fetch(`${url}/fonts/geist-latin-wght-normal.woff2`);
   assert.equal(font.headers.get("content-type"), "font/woff2");
   assert.equal(

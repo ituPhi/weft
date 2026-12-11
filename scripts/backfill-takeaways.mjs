@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { processingPlan } from "./process-reviewed.mjs";
 import { processReviewedBatch } from "../lib/pipeline/process-batch.mjs";
 
 async function main() {
@@ -10,17 +11,21 @@ async function main() {
     approval !== "--approve" ||
     extra.length ||
     (flag !== undefined &&
-      (flag !== "--link-against" ||
-        !linkAgainst?.trim() ||
-        linkAgainst.startsWith("--")))
+      !(flag === "--local-only" && !linkAgainst) &&
+      !(
+        flag === "--link-against" &&
+        linkAgainst?.trim() &&
+        !linkAgainst.startsWith("--")
+      ))
   )
     throw new Error(
-      "Usage: node scripts/backfill-takeaways.mjs <manifest.json> <new-run-directory> --approve [--link-against <db>] (approve processing and embedding of new reviewed inputs; prior evidence requires separate approval)",
+      "Usage: node scripts/backfill-takeaways.mjs <manifest.json> <new-run-directory> --approve [--local-only | --link-against <db>] (approve processing and embedding of new reviewed inputs; prior evidence requires separate approval)",
     );
   const { run, pendingCrossLinks } = await processReviewedBatch({
     manifestPath,
     runDirectory,
     approved: approval === "--approve",
+    plan: processingPlan({ localOnly: flag === "--local-only" }),
     linkAgainst,
   });
   if (pendingCrossLinks) {

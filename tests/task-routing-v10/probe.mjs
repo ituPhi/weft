@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { resolve, join } from "node:path";
+import { assertHostedOnly } from "../../lib/model-config.mjs";
+
+await assertHostedOnly("Task routing benchmark");
 const base = resolve(".local/task-routing-v10"),
   run = join(base, "run");
 await mkdir(base, { mode: 0o700 });

@@ -22,6 +22,7 @@ async function fixture(t, takeawaysBySession, timestamps = {}) {
   const dbPath = join(dir, "graph.lbdb");
   const sessions = [];
   const data = {};
+  const results = {};
   for (const [id, texts] of Object.entries(takeawaysBySession)) {
     const timestamp = timestamps[id] ?? "2026-01-01T00:00:00Z";
     const path = join(dir, `${id}.jsonl`);
@@ -54,6 +55,7 @@ async function fixture(t, takeawaysBySession, timestamps = {}) {
         .join("\n"),
     );
     await json(join(dir, transcript), [{ id: "entry", role: "user", text }]);
+    results[id] = result;
     await json(join(run, id, "result.json"), result);
     const session = { sessionId: id, path, transcript };
     sessions.push(session);
@@ -77,6 +79,8 @@ async function fixture(t, takeawaysBySession, timestamps = {}) {
   return {
     data,
     select,
+    result: (id, update) =>
+      json(join(run, id, "result.json"), update(structuredClone(results[id]))),
     crossLinks: (checks, project = dir) =>
       json(join(run, "cross-links.json"), { project, checks }),
     embeddings: (id, records = data[id].records) =>
@@ -257,6 +261,102 @@ test("import stores embeddings and replay repairs them without changing legacy f
   assert.deepEqual(await f.query(stored), expected);
   assertImported(f);
   assert.deepEqual(await f.query(stored), expected);
+});
+
+test("local labels and short vectors persist; a project cannot mix embedding spaces", async (t) => {
+  const f = await fixture(t, { first: ["First", "Second"], next: ["Third"] });
+  const local = (record, digest = "a", embedding = [1, 0, 0]) => ({
+    ...record,
+    embedding,
+    embeddingDimensions: embedding.length,
+    embeddingModel: `ollama:sha256:${digest.repeat(64)}:${embedding.length}`,
+  });
+  const record = f.data.next.records[0];
+  const first = f.data.first.records.map((r) => local(r));
+  await f.result("first", (result) => {
+    for (const [i, takeaway] of result.takeaways.entries()) {
+      delete takeaway.scores;
+      takeaway.labels = i ? [] : ["fact", "howTo"];
+    }
+    return result;
+  });
+  await f.embeddings("first", first);
+  await f.embeddings("next");
+  const mixed = f.load();
+  assert.equal(mixed.status, 1, mixed.stderr);
+  assert.match(mixed.stderr, /Incompatible embedding space/);
+  assert.deepEqual(await f.query(stored), []);
+  await f.select("first");
+  assertImported(f);
+  assertImported(f);
+  const [row, empty] = await f.query(`MATCH (t:Takeaway)
+    RETURN t.embedding AS vector, t.embeddingModel AS model,
+      t.embeddingDimensions AS dimensions, t.labels AS labels,
+      [t.eventScore,t.factScore,t.howToScore,t.preferenceScore] AS scores ORDER BY t.id`);
+  assert.deepEqual(row, {
+    vector: [1, 0, 0],
+    model: first[0].embeddingModel,
+    dimensions: 3,
+    labels: ["fact", "howTo"],
+    scores: [null, null, null, null],
+  });
+  assert.deepEqual(empty.labels, []);
+
+  const persisted = await f.query(stored);
+  await f.embeddings(
+    "first",
+    first.map((r) => local(r, "b")),
+  );
+  const incompatibleReplay = f.load();
+  assert.equal(incompatibleReplay.status, 1, incompatibleReplay.stderr);
+  assert.match(incompatibleReplay.stderr, /Incompatible embedding space/);
+  await f.select("next");
+  for (const incompatible of [
+    record,
+    local(record, "b"),
+    local(record, "a", [1, 0]),
+  ]) {
+    await f.embeddings("next", [incompatible]);
+    const result = f.load();
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, /Incompatible embedding space/);
+  }
+  assert.deepEqual(await f.query(stored), persisted);
+  await f.embeddings("next", [{ ...local(record), embeddingDimensions: 4 }]);
+  const badDimensions = f.load();
+  assert.equal(badDimensions.status, 1, badDimensions.stderr);
+  assert.match(badDimensions.stderr, /embeddingDimensions/);
+  assert.deepEqual(await f.query(stored), persisted);
+  await f.embeddings("next", [{ ...local(record), embeddingDimensions: 3 }]);
+  assertImported(f);
+  assert.deepEqual(
+    await f.query(`MATCH (t:Takeaway {id: 'next/takeaway-1'})
+    RETURN t.labels AS labels, t.factScore AS score`),
+    [{ labels: null, score: 1 }],
+  );
+});
+
+test("classification requires valid scores or unique known labels, never both", async (t) => {
+  const f = await fixture(t, { one: ["First"] });
+  await f.embeddings("one");
+  for (const [fields, diagnostic] of [
+    [{ labels: ["fact"], scores: null }, /labels or scores, not both/],
+    [{ labels: ["fact", "fact"] }, /unique takeaway labels/],
+    [{ labels: ["unknown"] }, /unique takeaway labels/],
+    [{ labels: null }, /unique takeaway labels/],
+    [{}, /scores\.event/],
+    [{ scores: { event: 2 } }, /scores\.event/],
+  ]) {
+    await f.result("one", (result) => {
+      delete result.takeaways[0].scores;
+      Object.assign(result.takeaways[0], fields);
+      return result;
+    });
+    const failed = f.load();
+    assert.equal(failed.status, 1, failed.stderr);
+    assert.match(failed.stderr, diagnostic);
+    assert.deepEqual(await f.query(stored), []);
+  }
 });
 
 test("missing, mismatched, malformed and stale embeddings roll back earlier sessions", async (t) => {

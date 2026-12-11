@@ -1,6 +1,6 @@
 # Source releases
 
-Weft is distributed as source under [Apache-2.0](../LICENSE). `package.json` stays private to prevent accidental npm publication. A software version (for example, `v0.1.0`) and a memory database schema version (currently `v9`) answer different questions: checking out a tag never upgrades an existing database.
+Weft is distributed as source under [Apache-2.0](../LICENSE). `package.json` stays private to prevent accidental npm publication. A software version (for example, `v0.1.0`) and a memory database schema version (currently `v10`) answer different questions: checking out a tag never upgrades an existing database.
 
 **Guided release in Pi:** From the Weft checkout, enter `/skill:weft-release 0.1.0` (substitute your intended version). This project-local skill is excluded from automatic model selection. It starts with read-only checks, asks before release actions, and leaves the final **Publish release** click to you. Use `/reload` if you just added the skill to an active session. The manual workflow below works without Pi.
 

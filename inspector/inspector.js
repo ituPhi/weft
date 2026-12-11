@@ -1,3 +1,4 @@
+import { classification } from "./classification.js";
 import { markdown } from "./markdown.js";
 import { renderGraph } from "./graph.js";
 import { renderOverview } from "./overview.js";
@@ -292,40 +293,46 @@ function takeawayProperties(t) {
   const box = element("section", null, "takeaway-props");
   box.append(
     element("h3", "Classification"),
-    element("p", `Luna scope label: ${t.scope ?? "Not recorded"}`),
-    element("h4", "Luna classification · P(yes)"),
+    element("p", `Scope label: ${t.scope ?? "Not recorded"}`),
   );
-  for (const [label, field] of [
-    ["Event", "eventScore"],
-    ["Fact", "factScore"],
-    ["How-to", "howToScore"],
-    ["Preference", "preferenceScore"],
-  ]) {
-    const row = element("div", null, "score-row");
-    row.append(
-      element("span", label),
+  const categories = classification(t);
+  if (categories.kind === "labels") {
+    box.append(
+      element("h4", "Category labels"),
+      element("p", categories.labels.join(", ") || "No categories selected."),
+      element("p", "Labels are not probability scores.", "score-note"),
+    );
+  } else if (categories.kind === "scores") {
+    box.append(element("h4", "Luna classification · P(yes)"));
+    for (const [label, score] of categories.scores) {
+      const row = element("div", null, "score-row");
+      row.append(
+        element("span", label),
+        element(
+          "strong",
+          Number.isFinite(score) ? percent.format(score) : "Not recorded",
+        ),
+      );
+      if (Number.isFinite(score)) {
+        const bar = element("meter");
+        bar.min = 0;
+        bar.max = 1;
+        bar.value = score;
+        bar.setAttribute("aria-label", label);
+        row.append(bar);
+      }
+      box.append(row);
+    }
+    box.append(
       element(
-        "strong",
-        Number.isFinite(t[field]) ? percent.format(t[field]) : "Not recorded",
+        "p",
+        "Each score is independent. It measures whether a category applies, not whether the claim is true.",
+        "score-note",
       ),
     );
-    if (Number.isFinite(t[field])) {
-      const bar = element("meter");
-      bar.min = 0;
-      bar.max = 1;
-      bar.value = t[field];
-      bar.setAttribute("aria-label", label);
-      row.append(bar);
-    }
-    box.append(row);
+  } else {
+    box.append(element("p", "No category classification recorded."));
   }
-  box.append(
-    element(
-      "p",
-      "Each score is independent. It measures whether a category applies, not whether the claim is true.",
-      "score-note",
-    ),
-  );
   for (const [label, items] of [
     ["Entities", t.entities],
     ["Open questions", t.openQuestions],

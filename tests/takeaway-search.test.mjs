@@ -15,7 +15,7 @@ const vectors = new Map([
   ["Revised local takeaway", [0, 1]],
 ]);
 
-async function fixture(t) {
+async function fixture(t, beforeEmbedding) {
   const directory = await mkdtemp(join(tmpdir(), "weft-search-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const path = join(directory, "scratch.lbdb");
@@ -65,6 +65,7 @@ async function fixture(t) {
     path,
     async (texts) => {
       embeddedTexts.push([...texts]);
+      await beforeEmbedding?.((cypher) => withDb((_, query) => query(cypher)));
       return texts.map((text) => {
         const coordinates = vectors.get(text);
         assert.ok(coordinates, `Unexpected embedding input: ${text}`);
@@ -183,4 +184,52 @@ test("index skips unchanged text but replaces a stale vector after an edit", asy
   );
   assert.equal(fresh.hits[1].text, "Revised local takeaway");
   assert.ok(Math.abs(fresh.hits[1].similarity) < 1e-6);
+});
+
+test("v9 hosted vectors remain searchable but index instructs the user to upgrade", async (t) => {
+  const { indexTakeaways, searchTakeaways, embeddedTexts, query } =
+    await fixture(t);
+  await indexTakeaways(["best"]);
+  await query("ALTER TABLE Takeaway RENAME embedding TO vector");
+  await query("ALTER TABLE Takeaway ADD embedding FLOAT[1536]");
+  await query(
+    "MATCH (t:Takeaway {id: 'best'}) SET t.embedding = CAST(t.vector AS FLOAT[1536])",
+  );
+  await query("ALTER TABLE Takeaway DROP vector");
+  await query("ALTER TABLE Takeaway DROP embeddingDimensions");
+  await query("MATCH (s:WeftSchema {id: 'weft'}) SET s.version = 9");
+  const result = await searchTakeaways(localSearch);
+  assert.equal(result.indexed, 1);
+  assert.equal(result.hits[0]?.takeawayId, "best");
+  embeddedTexts.length = 0;
+  await assert.rejects(
+    indexTakeaways(["second"]),
+    /v9.*weft init --upgrade-v9/,
+  );
+  assert.deepEqual(embeddedTexts, []);
+});
+
+test("index rechecks all selected projects in the write transaction after embedding", async (t) => {
+  const racedModel = `ollama:sha256:${"a".repeat(64)}:2`;
+  const { indexTakeaways, query, embeddedTexts } = await fixture(t, (query) =>
+    query(`
+    MATCH (t:Takeaway {id: 'second'}) SET t.embedding = CAST([1, 0] AS FLOAT[]),
+      t.embeddingModel = '${racedModel}', t.embeddingDimensions = 2
+  `),
+  );
+  await assert.rejects(
+    indexTakeaways(["best", "other"]),
+    /Incompatible embedding space/,
+  );
+  assert.equal(embeddedTexts.length, 1);
+  assert.deepEqual(
+    await query(`
+    MATCH (t:Takeaway) RETURN t.id AS id, t.embeddingModel AS model ORDER BY id
+  `),
+    [
+      { id: "best", model: null },
+      { id: "other", model: null },
+      { id: "second", model: racedModel },
+    ],
+  );
 });

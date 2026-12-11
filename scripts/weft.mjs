@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
 import { mkdir } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Connection, Database } from "@ladybugdb/core";
 import { resolveRepoMemory } from "../lib/repo-memory.mjs";
 
 async function init(upgrades) {
+  const { Connection, Database } = await import("@ladybugdb/core");
   const { dbPath } = await resolveRepoMemory(process.cwd());
   const { ensureSchema } = await import("../dist/schema.js").catch((error) => {
     if (error.code === "ERR_MODULE_NOT_FOUND") {
@@ -35,7 +35,15 @@ async function init(upgrades) {
 }
 
 const [command, flag, ...extra] = process.argv.slice(2);
-if (command === "bench") {
+if (command === "config" && flag === "show" && !extra.length) {
+  try {
+    const { showModelConfig } = await import("../lib/model-config.mjs");
+    console.log(showModelConfig());
+  } catch (error) {
+    console.error(`weft: ${error.message}`);
+    process.exitCode = 1;
+  }
+} else if (command === "bench") {
   const child = spawnSync(
     "python3",
     ["-E", "-B", "-m", "benchmarks.isolated.bench", ...process.argv.slice(3)],
@@ -54,7 +62,12 @@ if (command === "bench") {
 } else if (command === "estimate" && flag && !extra.length) {
   try {
     const { intakeEstimate } = await import("../lib/intake-estimate.mjs");
-    console.log(await intakeEstimate(flag));
+    const { processingPlan } = await import("./process-reviewed.mjs");
+    console.log(
+      processingPlan().provider === "ollama"
+        ? "Local Ollama processing; no hosted model charges. Runtime depends on your models and hardware."
+        : await intakeEstimate(flag),
+    );
   } catch (error) {
     console.error(`weft: ${error.message}`);
     process.exitCode = 1;
@@ -64,32 +77,18 @@ if (command === "bench") {
     if (
       !flag ||
       flag.startsWith("-") ||
-      extra.length !== 1 ||
-      extra[0] !== "--approve"
+      extra[0] !== "--approve" ||
+      (extra.length !== 1 &&
+        !(extra.length === 2 && extra[1] === "--local-only"))
     )
       throw new Error(
-        "Usage: weft process <reviewed-batch-directory> --approve\nApproval sends the reviewed batch to OpenAI for paid extraction, classification, embeddings and relationship checks. Nothing is imported.",
+        "Usage: weft process <reviewed-batch-directory> --approve [--local-only]\nRun weft config show to check the destination before approving processing. Nothing is imported.",
       );
-    const dir = resolve(flag);
-    if (!process.env.OPENAI_API_KEY) {
-      try {
-        process.loadEnvFile(fileURLToPath(new URL("../.env", import.meta.url)));
-      } catch (error) {
-        if (error.code !== "ENOENT") throw error;
-      }
-    }
-    const { processReviewedBatch } = await import(
-      "../lib/pipeline/process-batch.mjs"
-    );
-    const { run } = await processReviewedBatch({
-      manifestPath: join(dir, "manifest.json"),
-      runDirectory: join(dir, "run-01"),
-      approved: true,
-      onProgress: (message) => console.error(message),
-    });
-    console.log(
-      `Processing complete: ${run}\nReview each session's classified.json and the batch relationships.json. Nothing was imported.\nNext: review the results and choose a database for local import (docs/agent-import.md).\nSet up your agent: run weft setup-agent pi from the target checkout to enable the query tool and memory skill.`,
-    );
+    const { processApprovedDirectory, processingDestination, processingPlan } =
+      await import("./process-reviewed.mjs");
+    const plan = processingPlan({ localOnly: extra[1] === "--local-only" });
+    console.error(`Processing destination: ${processingDestination(plan)}`);
+    await processApprovedDirectory(resolve(flag), plan);
   } catch (error) {
     console.error(`weft: ${error.message}`);
     process.exitCode = 1;
@@ -122,10 +121,13 @@ if (command === "bench") {
 } else if (
   command !== "init" ||
   extra.length ||
-  (flag !== undefined && flag !== "--upgrade-v7" && flag !== "--upgrade-v8")
+  (flag !== undefined &&
+    flag !== "--upgrade-v7" &&
+    flag !== "--upgrade-v8" &&
+    flag !== "--upgrade-v9")
 ) {
   console.error(
-    "Usage: weft init [--upgrade-v7 | --upgrade-v8]\n       weft intake [project-directory | --resume batch-directory]\n       weft setup-agent pi [project-directory]\n       weft estimate <reviewed-batch-directory>\n       weft process <reviewed-batch-directory> --approve\n       weft inspect [database-file ...]\n       weft bench {open,check,run} FIXTURE --harness {pi,opencode} --setup {none,current,candidate}",
+    "Usage: weft config show\n       weft init [--upgrade-v7 | --upgrade-v8 | --upgrade-v9]\n       weft intake [project-directory | --resume batch-directory]\n       weft setup-agent pi [project-directory]\n       weft estimate <reviewed-batch-directory>\n       weft process <reviewed-batch-directory> --approve [--local-only]\n       weft inspect [database-file ...]\n       weft bench {open,check,run} FIXTURE --harness {pi,opencode} --setup {none,current,candidate}",
   );
   process.exitCode = 1;
 } else {
@@ -133,6 +135,7 @@ if (command === "bench") {
     await init({
       upgradeV7: flag === "--upgrade-v7",
       upgradeV8: flag === "--upgrade-v8",
+      upgradeV9: flag === "--upgrade-v9",
     });
   } catch (error) {
     console.error(`weft: ${error.message}`);

@@ -1,12 +1,8 @@
 import type { Connection } from "@ladybugdb/core";
 
-export const schemaVersion = 9;
+export const schemaVersion = 10;
 
-const embeddingProperties = [
-  "embedding FLOAT[1536]",
-  "embeddingModel STRING",
-  "embeddingTextHash STRING",
-];
+const embeddingMetadata = ["embeddingModel STRING", "embeddingTextHash STRING"];
 
 const decisionRelations = ["SUPERSEDES", "CONFLICTS_WITH"];
 const existingTakeawayRelations = [
@@ -68,6 +64,7 @@ export async function ensureSchema(
     upgradeV6 = false,
     upgradeV7 = false,
     upgradeV8 = false,
+    upgradeV9 = false,
   } = {},
 ): Promise<void> {
   const tables = await queryRows(connection, "CALL show_tables() RETURN name");
@@ -93,7 +90,8 @@ export async function ensureSchema(
         `CREATE NODE TABLE Takeaway (
           id STRING PRIMARY KEY, text STRING, scope STRING, entities STRING[], openQuestions STRING[],
           eventScore DOUBLE, factScore DOUBLE, howToScore DOUBLE, preferenceScore DOUBLE,
-          ${embeddingProperties.join(", ")}
+          labels STRING[], embedding FLOAT[], embeddingDimensions INT64,
+          ${embeddingMetadata.join(", ")}
         )`,
       );
       for (const definition of [
@@ -147,27 +145,48 @@ export async function ensureSchema(
     (metadata.version === 5 && upgradeV5) ||
     (metadata.version === 6 && upgradeV6) ||
     (metadata.version === 7 && upgradeV7) ||
-    (metadata.version === 8 && upgradeV8)
+    (metadata.version === 8 && upgradeV8) ||
+    (metadata.version === 9 && upgradeV9)
   ) {
     await queryRows(connection, "BEGIN TRANSACTION");
     try {
       if (metadata.version === 4)
         await queryRows(connection, `CREATE REL TABLE ${previousTable}`);
-      if (metadata.version < 7) {
-        for (const definition of embeddingProperties)
-          await queryRows(connection, `ALTER TABLE Takeaway ADD ${definition}`);
+      if (metadata.version >= 7)
+        await queryRows(
+          connection,
+          "ALTER TABLE Takeaway RENAME embedding TO legacyEmbedding",
+        );
+      await queryRows(connection, "ALTER TABLE Takeaway ADD embedding FLOAT[]");
+      if (metadata.version >= 7) {
+        await queryRows(
+          connection,
+          "MATCH (t:Takeaway) SET t.embedding = CAST(t.legacyEmbedding AS FLOAT[])",
+        );
+        await queryRows(
+          connection,
+          "ALTER TABLE Takeaway DROP legacyEmbedding",
+        );
       }
+      for (const definition of [
+        "labels STRING[]",
+        "embeddingDimensions INT64",
+        ...(metadata.version < 7 ? embeddingMetadata : []),
+      ])
+        await queryRows(connection, `ALTER TABLE Takeaway ADD ${definition}`);
       if (metadata.version < 8) await createFindingTables(connection);
-      for (const name of existingTakeawayRelations) {
-        if (metadata.version < 6 && decisionRelations.includes(name))
-          await createTakeawayRelation(connection, name);
-        else
-          await queryRows(
-            connection,
-            `ALTER TABLE ${name} ADD ${probabilitiesProperty}`,
-          );
+      if (metadata.version < 9) {
+        for (const name of existingTakeawayRelations) {
+          if (metadata.version < 6 && decisionRelations.includes(name))
+            await createTakeawayRelation(connection, name);
+          else
+            await queryRows(
+              connection,
+              `ALTER TABLE ${name} ADD ${probabilitiesProperty}`,
+            );
+        }
+        await createTakeawayRelation(connection, "REPEATS");
       }
-      await createTakeawayRelation(connection, "REPEATS");
       await queryRows(
         connection,
         `MATCH (s:WeftSchema {id: 'weft'}) SET s.version = ${schemaVersion}`,

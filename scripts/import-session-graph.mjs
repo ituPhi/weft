@@ -23,11 +23,12 @@ if (
       "--upgrade-v6",
       "--upgrade-v7",
       "--upgrade-v8",
+      "--upgrade-v9",
     ].includes(option)) ||
   extra.length
 )
   throw new Error(
-    "Usage: node scripts/import-session-graph.mjs <run-directory> [<db-file> [--upgrade-v4|--upgrade-v5|--upgrade-v6|--upgrade-v7|--upgrade-v8]]",
+    "Usage: node scripts/import-session-graph.mjs <run-directory> [<db-file> [--upgrade-v4|--upgrade-v5|--upgrade-v6|--upgrade-v7|--upgrade-v8|--upgrade-v9]]",
   );
 const json = async (path) => JSON.parse(await readFile(path, "utf8"));
 const revisions = (await readdir(run, { withFileTypes: true })).filter(
@@ -84,11 +85,24 @@ async function linkPrevious(sessionId, branch) {
   }
 }
 
-function takeawayScores(scores, tid) {
-  const columns = {};
-  for (const name of ["event", "fact", "howTo", "preference"]) {
-    const score = scores?.[name];
-    if (!Number.isFinite(score) || score < 0 || score > 1) {
+const takeawayKinds = ["event", "fact", "howTo", "preference"];
+
+function takeawayClassification(takeaway, tid) {
+  const { labels, scores } = takeaway;
+  const labeled = Object.hasOwn(takeaway, "labels");
+  if (labeled && Object.hasOwn(takeaway, "scores"))
+    throw new Error(`Invalid ${tid}: expected labels or scores, not both`);
+  if (
+    labeled &&
+    (!Array.isArray(labels) ||
+      labels.some((label) => !takeawayKinds.includes(label)) ||
+      new Set(labels).size !== labels.length)
+  )
+    throw new Error(`Invalid ${tid}.labels: expected unique takeaway labels`);
+  const columns = { labels: labeled ? labels : null };
+  for (const name of takeawayKinds) {
+    const score = labeled ? null : scores?.[name];
+    if (!labeled && (!Number.isFinite(score) || score < 0 || score > 1)) {
       throw new Error(
         `Invalid ${tid} scores.${name}: expected a number in [0, 1]`,
       );
@@ -106,7 +120,17 @@ async function loadEmbeddings(sessionId, takeaways) {
       throw new Error(`Expected ${takeaways.length} embedding records.`);
     return takeaways.map(({ text }, i) => {
       try {
-        return validateTakeawayEmbedding(text, embeddings[i]);
+        const input = embeddings[i];
+        if (
+          input &&
+          Object.hasOwn(input, "embeddingDimensions") &&
+          input.embeddingDimensions !== input.embedding?.length
+        )
+          throw new Error(
+            "Expected embeddingDimensions to equal vector length",
+          );
+        const record = validateTakeawayEmbedding(text, input);
+        return { ...record, embeddingDimensions: record.embedding.length };
       } catch (err) {
         throw new Error(`Takeaway ${i + 1}: ${err.message}`, { cause: err });
       }
@@ -120,9 +144,24 @@ async function loadEmbeddings(sessionId, takeaways) {
   }
 }
 
+let projectEmbeddingSpace;
+function checkEmbeddingSpace(model, dimensions) {
+  const space = { model, dimensions };
+  if (projectEmbeddingSpace && !isDeepStrictEqual(projectEmbeddingSpace, space))
+    throw new Error(
+      `Incompatible embedding space for ${memory.project}: expected ${JSON.stringify(projectEmbeddingSpace)}, received ${JSON.stringify(space)}`,
+    );
+  projectEmbeddingSpace = space;
+}
+
 async function importSession(s, { blocks, entries, cwd, startedAt, digest }) {
   const result = await json(join(run, s.sessionId, "result.json"));
   const embeddings = await loadEmbeddings(s.sessionId, result.takeaways);
+  for (const record of embeddings)
+    checkEmbeddingSpace(record.embeddingModel, record.embeddingDimensions);
+  const classifications = result.takeaways.map((t, i) =>
+    takeawayClassification(t, `${s.sessionId}/takeaway-${i + 1}`),
+  );
   let passage = result.consolidation?.passage ?? "";
   if (revisions.length) {
     const revised = await json(
@@ -160,16 +199,18 @@ async function importSession(s, { blocks, entries, cwd, startedAt, digest }) {
     fingerprint,
   };
   const old = await query(
-    "MATCH (s:Session {id:$id}) RETURN s.fingerprint AS fp, s.passage AS passage",
+    "MATCH (s:Session {id:$id}) RETURN s.fingerprint AS fp, s.passage AS passage, s.project AS project",
     { id: s.sessionId },
   );
+  if (old[0] && old[0].project !== memory.project)
+    throw new Error(`Conflicting import project: ${s.sessionId}`);
   if (old[0]?.fp === fingerprint) {
     for (const [i, embedding] of embeddings.entries()) {
       const tid = `${s.sessionId}/takeaway-${i + 1}`;
       const rows = await query(
         `MATCH (s:Session {id:$sid})-[:HAS_TAKEAWAY]->(t:Takeaway {id:$tid})
          WHERE t.text=$text
-         SET t.embedding=CAST($embedding AS FLOAT[1536]),
+         SET t.embedding=CAST($embedding AS FLOAT[]), t.embeddingDimensions=$embeddingDimensions,
              t.embeddingModel=$embeddingModel,t.embeddingTextHash=$embeddingTextHash
          RETURN t.id`,
         { sid: s.sessionId, tid, text: result.takeaways[i].text, ...embedding },
@@ -221,7 +262,8 @@ async function importSession(s, { blocks, entries, cwd, startedAt, digest }) {
     await query(
       `MATCH (s:Session {id:$sid}) CREATE (t:Takeaway {
         id:$tid,text:$text,scope:$scope,entities:$entities,openQuestions:$openQuestions,eventScore:$eventScore,factScore:$factScore,
-        howToScore:$howToScore,preferenceScore:$preferenceScore,embedding:CAST($embedding AS FLOAT[1536]),
+        howToScore:$howToScore,preferenceScore:$preferenceScore,labels:CAST($labels AS STRING[]),
+        embedding:CAST($embedding AS FLOAT[]),embeddingDimensions:$embeddingDimensions,
         embeddingModel:$embeddingModel,embeddingTextHash:$embeddingTextHash
       }) CREATE (s)-[:HAS_TAKEAWAY]->(t)`,
       {
@@ -231,7 +273,7 @@ async function importSession(s, { blocks, entries, cwd, startedAt, digest }) {
         scope: t.scope,
         entities: t.entities,
         openQuestions: t.openQuestions,
-        ...takeawayScores(t.scores, tid),
+        ...classifications[i],
         ...embeddings[i],
       },
     );
@@ -379,9 +421,18 @@ try {
     upgradeV6: option === "--upgrade-v6",
     upgradeV7: option === "--upgrade-v7",
     upgradeV8: option === "--upgrade-v8",
+    upgradeV9: option === "--upgrade-v9",
   });
   await query("BEGIN TRANSACTION");
   try {
+    const spaces = await query(
+      `MATCH (s:Session {project:$project})-[:HAS_TAKEAWAY]->(t:Takeaway)
+       WHERE t.embedding IS NOT NULL AND t.embeddingModel IS NOT NULL
+       RETURN DISTINCT t.embeddingModel AS model, size(t.embedding) AS dimensions`,
+      { project: memory.project },
+    );
+    for (const { model, dimensions } of spaces)
+      checkEmbeddingSpace(model, dimensions);
     for (const session of manifest.sessions) {
       await importSession(session, reviewedSessions.get(session.sessionId));
     }

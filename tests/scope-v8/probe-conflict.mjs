@@ -1,5 +1,8 @@
 // Replay the direct assertion pair using a narrower question, not a new extraction.
 import { readFile, mkdir, writeFile } from "node:fs/promises";
+import { assertHostedOnly } from "../../lib/model-config.mjs";
+
+await assertHostedOnly("Scope conflict benchmark");
 const base = ".local/scope-v8/judge-attribution/direct";
 const json = async (path) =>
   JSON.parse(await readFile(`${base}/${path}`, "utf8"));

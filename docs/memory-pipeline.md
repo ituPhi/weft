@@ -24,7 +24,7 @@ flowchart TD
     A["Select a session and freeze one branch"] --> B["Prepare and review the transcript"]
     B --> C["Extract takeaways with entry IDs"]
     C --> D["Classify each takeaway"]
-    D --> V["Embed exact takeaway text (OpenAI)"]
+    D --> V["Embed exact takeaway text"]
     V --> N["Shortlist cross-session pairs by cosine (local)"]
     N --> E["Judge claims against cited evidence (Luna)"]
     E --> G["Review and import takeaways, citations and supported links (local)"]
@@ -88,7 +88,7 @@ opencode export ses_example > "$batch/session.export.json"
 node scripts/prepare-transcript.mjs --format opencode-export-v1 "$batch/session.export.json" > "$batch/session.transcript.json"
 ```
 
-Use the normal export, not `--sanitize`: sanitized exports are not usable as Weft source files. Treat the raw export as sensitive. Preparation runs locally and produces a review copy, not a guarantee that secrets are gone. Inspect the entire prepared file, delete blocks you don’t want to share, and keep only verbatim excerpts of retained `text`. To hide material inside an excerpt, replace each omitted span with `[redacted]`; do not paraphrase. Keep the remaining entry IDs and their order unchanged. Keep exports, reviewed transcripts, manifests, and run outputs private under Git-ignored `.local/`; `umask` restricts newly created files and does not fix permissions on existing ones. Only approve model processing once the reviewed text is safe to send to OpenAI.
+Use the normal export, not `--sanitize`: sanitized exports are not usable as Weft source files. Treat the raw export as sensitive. Preparation runs locally and produces a review copy, not a guarantee that secrets are gone. Inspect the entire prepared file, delete blocks you don’t want to share, and keep only verbatim excerpts of retained `text`. To hide material inside an excerpt, replace each omitted span with `[redacted]`; do not paraphrase. Keep the remaining entry IDs and their order unchanged. Keep exports, reviewed transcripts, manifests, and run outputs private under Git-ignored `.local/`; `umask` restricts newly created files and does not fix permissions on existing ones. Only approve model processing once the reviewed text is safe to send to the selected provider.
 
 Create `manifest.json` in the batch directory:
 
@@ -114,17 +114,20 @@ A manifest can mix reviewed Pi sessions and OpenCode exports as long as every so
 
 ## Sol-first backfill (no live capture)
 
-Select finished sessions from the same exact checkout and review each prepared transcript before approving Sol/Luna processing and OpenAI embedding of resulting takeaway texts. For Pi, complete steps 1 and 2 under [Run the stages](#run-the-stages); for OpenCode, follow [Import a local OpenCode export](#import-a-local-opencode-export). The wrapper validates every session before any model call, saves a private `approved.transcript.json` per session, and pins the approved evidence in `review-lock.json`. Keep the run and batch together: import verifies the lock, rejecting changed reviews or retained source evidence. Appending later Pi entries beyond the reviewed leaf does not change the pin. The graph stores reviewed evidence entries, not full source transcripts. Use the wrapper below instead of manually running steps 3–6. Set `batch` to the directory containing the reviewed manifest and `db` to the explicit experiment database. After building Weft, use a new run directory:
+Select finished sessions from the same exact checkout and review each prepared transcript before approving Sol/Luna processing and embedding of resulting takeaway texts. For Pi, complete steps 1 and 2 under [Run the stages](#run-the-stages); for OpenCode, follow [Import a local OpenCode export](#import-a-local-opencode-export). The wrapper validates every session before any model call, saves a private `approved.transcript.json` per session, and pins the approved evidence in `review-lock.json`. Keep the run and batch together: import verifies the lock, rejecting changed reviews or retained source evidence. Appending later Pi entries beyond the reviewed leaf does not change the pin. The graph stores reviewed evidence entries, not full source transcripts. Use the command below instead of manually running steps 3–6. Set `batch` to the directory containing the reviewed manifest and `db` to the explicit experiment database. After building Weft, check the profile with `pnpm run weft config show`, then run only after approval:
 
 ```sh
-run="$batch/sol-first-01"
-node --env-file-if-exists=.env scripts/backfill-takeaways.mjs "$batch/manifest.json" "$run" --approve
-
+# For Ollama approval, refuse to process with any hosted profile:
+pnpm run weft process "$batch" --approve --local-only
+# Only for explicitly approved hosted processing, omit --local-only.
+run="$batch/run-01"
 ```
 
-Inspect `$run/<sessionId>/takeaways.json` (Sol’s claims), `classified.json` (Luna’s scores and scope), and `$run/relationships.json` (`nominations` for shortlisted pairs and their cosine scores, `checks` for judgments, `edges` for supported links). `result.json` contains the classified takeaways without a passage. The sibling `embeddings.json` holds the required vectors, model, and text hashes. Empty sessions need no vectors. The local importer checks vector count, model, finite nonzero 1,536-dimensional values, and a SHA-256 hash of the exact takeaway text. A missing or invalid record rejects the batch; it never imports a takeaway first and schedules its vector for later. To import that run locally, execute `node scripts/import-session-graph.mjs "$run" "$db"`.
+Inspect `$run/<sessionId>/takeaways.json` (Sol’s claims), `classified.json` (Luna’s classification and scope), and `$run/relationships.json` (`nominations` for shortlisted pairs and their cosine scores, `checks` for judgments, `edges` for supported links). `result.json` contains the classified takeaways without a passage. The sibling `embeddings.json` holds the required vectors, embedding model metadata, and text hashes. Empty sessions need no vectors. The local importer checks vector count, embedding compatibility, finite nonzero vectors, and a SHA-256 hash of the exact takeaway text. A missing or invalid record rejects the batch; it never imports a takeaway first and schedules its vector for later. To import that run locally, execute `node scripts/import-session-graph.mjs "$run" "$db"`.
 
-Sol reads the reviewed session **without Luna message annotations** and writes zero to three cited takeaways. Luna labels those takeaways. Weft embeds the exact takeaway texts, nominates pairs locally, then Luna evaluates them using the claims and their original cited evidence. This path doesn't spend another Sol call writing a passage. Embedding the takeaway text with `text-embedding-3-small` is part of this approved pipeline even when semantic query mode is off. It doesn't merge nodes, promote live drafts, or touch the repo database unless explicitly imported there.
+Sol reads the reviewed session **without Luna message annotations** and writes zero to three cited takeaways. Luna labels those takeaways. Weft embeds the exact takeaway texts, nominates pairs locally, then Luna evaluates them using the claims and their original cited evidence. This path doesn't spend another Sol call writing a passage. Embedding the takeaway text with the selected model is part of this approved pipeline even when semantic query mode is off. It doesn't merge nodes, promote live drafts, or touch the repo database unless explicitly imported there.
+
+The default is the existing hosted path. See [configure Ollama](agent-setup.md#optional-configure-ollama-for-weft) to opt into local processing and embeddings. Config inspection is offline and does not check the daemon or download models. Local processing has no USD estimate. Use a separate database if the embedding space changes; Weft does not mix incompatible vectors.
 
 For each pair, the question is: **What relationship do the citations support, if any, and in which direction?** Input order does not imply chronology. A restatement of the same claim with no substantive addition is `REPEATS`; a distinct occurrence is not automatically a repeat. A proposal to change a policy does not supersede it. Luna judges the relationship and its orientation separately. For directional kinds, an undetermined direction means no edge. `REPEATS` and `CONFLICTS_WITH` are symmetric; their stored arrows need not indicate chronology. A single session has no within-batch pairs, but can still link against earlier imports.
 
@@ -133,7 +136,7 @@ MATCH (a:Takeaway)-[r:REPEATS]->(b:Takeaway)
 RETURN a.text, b.text, r.probabilities
 ```
 
-Schema v9 preserves the model's option probabilities as JSON on new supported links; historical links without distributions keep null. Use a fresh database for each independent judging experiment. To preserve a v8 database for continued use, explicitly upgrade a backup with `--upgrade-v8`; an upgrade does not rerun the judge. Scores are judgments about the relationship, not probabilities that a claim is true.
+Hosted judging preserves the model’s option probabilities as JSON on supported links. Links without distributions keep null. Ollama uses categorical labels and verdicts rather than hosted probability scores; neither labels nor scores establish that a claim is true. Follow the cited evidence. Use a fresh database for independent judging experiments.
 
 ### Where the core pipeline lives
 
@@ -141,7 +144,7 @@ Schema v9 preserves the model's option probabilities as JSON on new supported li
 
 ### Link against an earlier import
 
-For an incremental import, add `--link-against "$db"` to the approved backfill command. Weft reads that existing database locally. Weft recognizes the default repository database even when you pass its path explicitly. Import and incremental linking use the repository's shared identity in either case. Separate scratch databases still use the manifest checkout as their project key.
+The lower-level backfill command also accepts `--approve --local-only` when a local run needs a custom output directory. Incremental linking is hosted-only. To use it, add `--link-against "$db"` to `node --env-file-if-exists=.env scripts/backfill-takeaways.mjs "$batch/manifest.json" "$run" --approve` with a new run directory. Weft reads that existing database locally. Weft recognizes the default repository database even when you pass its path explicitly. Import and incremental linking use the repository's shared identity in either case. Separate scratch databases still use the manifest checkout as their project key.
 
 Weft locally shortlists up to three already imported takeaways per new takeaway, excluding sessions in the current batch and pairs whose citation windows overlap or touch. Incremental links are evaluated in later-to-earlier order by cited time; a newly imported session can be the earlier endpoint. Check `cross-link-candidates.json`. If it contains candidates, review the exact claims and cited evidence before running `node --env-file-if-exists=.env scripts/judge-cross-links.mjs "$run" --approve`. Review `cross-links.json` before importing into the same database. If the candidate list is empty, backfill already writes an empty verdict file: skip the judging command and import directly. Import rechecks the claims, citations and chronology; `no_supported_link` writes no edge. After reviewing the run, choose **one** import command from the Weft checkout:
 
@@ -155,7 +158,7 @@ node scripts/import-session-graph.mjs "$run" "$db"
 
 ## Run the stages
 
-These are individual scripts, not one automatic job. From the repo root, use Node 24+, `pnpm install --frozen-lockfile`, and `fzf` for the picker. Keep inputs and outputs under the Git-ignored `.local/` directory. **Selecting is not permission to upload:** review the prepared text and obtain approval before the model steps, which send data to OpenAI and require `OPENAI_API_KEY`.
+These individual model scripts are hosted-only. For Ollama, use the reviewed processing command above; selection and preparation below are local in either mode. From the repo root, use Node 24+, `pnpm install --frozen-lockfile`, and `fzf` for the picker. Keep inputs and outputs under the Git-ignored `.local/` directory. **Selecting is not permission to upload:** review the prepared text and obtain approval before the model steps, which send data to OpenAI and require `OPENAI_API_KEY`.
 
 1. **Select:** `pnpm run sessions /absolute/path/to/project` saves `.local/selected-sessions.json` when you accept a selection. Escape or no match leaves any existing file untouched; check that this invocation saved a new selection before copying it.
 2. **Prepare locally:** create a batch directory under `.local/` and copy the selection into `manifest.json` there. For each selected session run `node scripts/prepare-transcript.mjs "$session_file" > "$transcript"`. In the manifest retain `project`, `sessionId` and the original `path`, and add `transcript` to each session (path relative to the manifest). Use the session ID from the source header. Review before proceeding.
@@ -198,7 +201,7 @@ These are individual scripts, not one automatic job. From the repo root, use Nod
    node scripts/import-session-graph.mjs "$run" # initialized Git repository of manifest.project
    ```
 
-**Migrating an older database?** Stop database users and make a backup first. For a repository database on v7 or v8, run `node /absolute/path/to/weft/scripts/weft.mjs init --upgrade-v8` from that repository (substitute `--upgrade-v7` for v7). To upgrade a copy while importing, run `node scripts/import-session-graph.mjs "$run" "$copy" --upgrade-v8` from the Weft checkout. The importer requires the explicit database argument before the flag and accepts the matching flag from `--upgrade-v4` through `--upgrade-v8`. Prefer `init` for upgrading the default repository database in place. An upgrade does not rerun the judge. To populate missing `PREVIOUS` edges, reimport matching reviewed runs with their retained source files; migration alone cannot reconstruct entry order.
+**Migrating an older database?** Plain `init` does not upgrade it. Stop database users, make a backup, then run `node /absolute/path/to/weft/scripts/weft.mjs init --upgrade-v9` from the owning repository for a v9 → v10 upgrade. Use the matching `--upgrade-v7` or `--upgrade-v8` for those versions. An upgrade does not rerun the judge or re-embed takeaways. Verify known citations afterward. To populate missing `PREVIOUS` edges, reimport matching reviewed runs with their retained source files; migration alone cannot reconstruct entry order.
 
 **Which passage is stored?** Read `Session.passage` from the database, not the newest JSON on disk. In a manually consolidated run, `result.json` contains the post-link passage. In a Sol-first run without consolidation, `Session.passage` is empty. Our first experiment also kept an original result and a later revision: when the run contains one `after-links-*` directory, the importer uses its `<sessionId>.json` passages instead. Reimport to refresh them. Multiple revision directories are rejected rather than guessed.
 
@@ -217,7 +220,7 @@ flowchart TD
     T -->|ANSWERS / CORRECTS / ADDS_DETAIL / SUPERSEDES / CONFLICTS_WITH / REPEATS| P["Related takeaway in another session"]
 ```
 
-For a broad handoff, start with the passage if present; otherwise inspect the session’s takeaways. For a specific question, search the takeaways directly. If semantic search is available, it embeds the question using OpenAI and ranks stored project takeaways locally; it neither calls the link judge nor changes the graph. In either case, follow `CITES` and **read the entry text before citing it**. Two takeaways pointing to the same entry are one source, not two witnesses. An assistant saying “the worktree was clean” supports _the handoff reported a clean worktree_, not _the worktree is clean today_.
+For a broad handoff, start with the passage if present; otherwise inspect the session’s takeaways. For a specific question, search the takeaways directly. If semantic search is available, it embeds the question with the selected embedding model and ranks compatible stored project takeaways locally; it neither calls the link judge nor changes the graph. In either case, follow `CITES` and **read the entry text before citing it**. Two takeaways pointing to the same entry are one source, not two witnesses. An assistant saying “the worktree was clean” supports _the handoff reported a clean worktree_, not _the worktree is clean today_.
 
 Follow an outgoing `PREVIOUS` edge for the entry before a citation and an incoming one for the entry after it. These are neighbors on the reviewed timeline, not necessarily consecutive raw records. Treat neighbors as context, not as entries the takeaway originally cited.
 

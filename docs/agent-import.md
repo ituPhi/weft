@@ -1,6 +1,6 @@
 # Help a user import their first session
 
-Start from a working [local setup](agent-setup.md). The agent does the file preparation and verification; the user chooses the source, reviews what leaves their machine, and chooses where the result goes. Start with **one finished session**. One is enough to test retrieval; it won't produce cross-session links.
+Start from a working [local setup](agent-setup.md). The agent does the file preparation and verification; the user chooses the source, reviews what goes to the selected provider, and chooses where the result goes. Start with **one finished session**. One is enough to test retrieval; it won't produce cross-session links.
 
 ## Choose the source
 
@@ -8,7 +8,7 @@ Ask which harness produced the session. For OpenCode, follow the [local export p
 
 ## Guided terminal intake for Pi
 
-Run `pnpm run weft intake "$TARGET"` from the Weft checkout (`fzf` required). Tab marks sessions; Enter continues to a local preparation menu. Choose **Prepare for local review**, then open a session to read the prepared JSON, including origin labels. Press `q` in the pager to return, or Esc in the review menu to finish. The printed private directory contains the transcripts and `manifest.json`; use that directory as `batch` below. To process the reviewed batch, select **Finish review and choose whether to process**, then **Approve and process this batch**. The confirmation shows a rough USD estimate with assumed rates and workload; it is not a spending cap. `pnpm run weft estimate "$batch"` shows the same estimate offline. Approval authorizes paid OpenAI calls, not database import. Esc exits without approving. Resume this review explicitly with `pnpm run weft intake --resume "$batch"`; it never resumes an old selection implicitly. Processing writes `run-01` and refuses to overwrite an existing run.
+Run `pnpm run weft intake "$TARGET"` from the Weft checkout (`fzf` required). Tab marks sessions; Enter continues to a local preparation menu. Choose **Prepare for local review**, then open a session to read the prepared JSON, including origin labels. Press `q` in the pager to return, or Esc in the review menu to finish. The printed private directory contains the transcripts and `manifest.json`; use that directory as `batch` below. To process the reviewed batch, select **Finish review and choose whether to process**, then **Approve and process this batch**. For OpenAI, the confirmation shows a rough USD estimate with assumed rates and workload, not a spending cap. `pnpm run weft estimate "$batch"` shows the same estimate offline. The local profile does not provide a USD estimate. Approval authorizes model processing with the selected provider, not database import. Esc exits without approving. Resume this review explicitly with `pnpm run weft intake --resume "$batch"`; it never resumes an old selection implicitly. Processing writes `run-01` and refuses to overwrite an existing run.
 
 ## Prepare a Pi session locally
 
@@ -39,18 +39,22 @@ console.log({batch, sessionId, transcript, blocks: JSON.parse(prepared).length})
 JS
 ```
 
-Give the user the **actual local transcript path** to inspect. Pattern redaction doesn't guarantee the file is safe to send. Stop if the wrong branch, sensitive text, or unexpected material is present. Ask: **“May I send this reviewed transcript to OpenAI for Sol extraction and the resulting takeaways with their citations to Luna for classification, and send the takeaway texts to OpenAI for the required embeddings?”** Explain that this costs model usage and produces zero to three takeaways. Preparing or selecting a file is not upload approval.
+Give the user the **actual local transcript path** to inspect. Pattern redaction doesn't guarantee the file is safe to send. Stop if the wrong branch, sensitive text, or unexpected material is present. Check `node "$WEFT_ROOT/scripts/weft.mjs" config show` and tell the user which provider receives the reviewed transcript for extraction, takeaways with their cited evidence for classification and link judging, and takeaway text for the required embeddings. Ask for approval of those inputs and that destination. OpenAI calls cost model usage; with the [Ollama profile](agent-setup.md#optional-configure-ollama-for-weft), processing sends the inputs to the configured daemon instead. Expect zero to three takeaways per session, not a guaranteed count. Preparing or selecting a file is not approval.
 
 ## Generate, inspect, then import
 
-Only after approval for this exact input, run from `WEFT_ROOT` with `batch` set to the printed path. Use an existing `OPENAI_API_KEY` in the environment or the user's Git-ignored Weft `.env`; don't print it. Choose a new run directory, never overwrite a partial run.
+Only after approval for this exact input and provider, run from `WEFT_ROOT` with `batch` set to the printed path. For OpenAI, use an existing `OPENAI_API_KEY` in the environment or the user's Git-ignored Weft `.env`; don't print it. For Ollama, confirm the user has chosen a trusted daemon and installed the models; don't download them as part of import. If intake already processed the batch, inspect that run instead of processing it again.
 
 ```sh
+# When the user approved Ollama, require the local destination even if config changed:
+pnpm run weft process "$batch" --approve --local-only
+# For an explicitly approved hosted run instead, omit --local-only.
 run="$batch/run-01"
-node --env-file-if-exists=.env scripts/backfill-takeaways.mjs "$batch/manifest.json" "$run" --approve
 ```
 
-Show where to inspect `$run/<sessionId>/classified.json` and `$run/relationships.json`. Check the actual count, scope, and evidence IDs; don't promise three takeaways. If there are none, say so. On this single-session import, an empty list of cross-session links is expected: takeaway texts are embedded, but there is no second session in the batch to compare. See [how similar takeaways become linked](memory-pipeline.md#how-similar-takeaways-become-linked) for the comparison and evidence check. Don't silently retry a paid call.
+The command refuses to overwrite `run-01`. Check that processing succeeded before importing; config inspection alone doesn't establish that Ollama is reachable, that the models are installed, or that the outputs are usable.
+
+Show where to inspect `$run/<sessionId>/classified.json` and `$run/relationships.json`. Check the actual count, scope, and evidence IDs. Local labels and verdicts are not hosted model probability scores; judge the text against the citations. Don't promise three takeaways. If there are none, say so. On this single-session import, an empty list of cross-session links is expected: takeaway texts are embedded, but there is no second session in the batch to compare. See [how similar takeaways become linked](memory-pipeline.md#how-similar-takeaways-become-linked) for the comparison and evidence check. Don't silently retry a paid call.
 
 Confirm the destination: the initialized target repository's shared database, or a **new scratch database** for a trial. Stop any active writer first. For normal repo import, **omit the DB argument** so Weft uses the manifest project and its canonical Git identity:
 

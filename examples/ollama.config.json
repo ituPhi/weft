@@ -1,0 +1,11 @@
+{
+  "activeProfile": "local",
+  "profiles": {
+    "local": {
+      "provider": "ollama",
+      "endpoint": "http://127.0.0.1:11434",
+      "inference": { "model": "qwen3:8b", "contextTokens": 8192 },
+      "embeddings": { "model": "embeddinggemma" }
+    }
+  }
+}

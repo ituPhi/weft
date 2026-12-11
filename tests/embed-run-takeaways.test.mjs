@@ -18,10 +18,14 @@ const script = fileURLToPath(
   new URL("../scripts/embed-run-takeaways.mjs", import.meta.url),
 );
 const preload = `data:text/javascript,${encodeURIComponent(`
-  import { appendFileSync } from 'node:fs';
+  import { appendFileSync, writeFileSync } from 'node:fs';
+  import { join } from 'node:path';
   globalThis.fetch = async (url, { body }) => {
     const { input, model } = JSON.parse(body);
     appendFileSync(process.env.TRACE, JSON.stringify(input) + '\\n');
+    if (process.env.INVALIDATE_CONFIG === '1') {
+      writeFileSync(join(process.env.XDG_CONFIG_HOME, 'weft', 'config.json'), 'not JSON');
+    }
     const data = input.map((text, index) => ({ index, embedding: [text.length / 10, ...Array(1535).fill(0)] })).reverse();
     return Response.json({ model: input.includes(process.env.BAD_MODEL_TEXT) ? 'wrong' : model, data });
   };
@@ -31,6 +35,7 @@ async function fixture(t) {
   const base = await mkdtemp(join(tmpdir(), "weft-embed-"));
   t.after(() => rm(base, { recursive: true, force: true }));
   const run = join(base, "run");
+  await mkdir(join(base, "weft"));
   const trace = join(base, "trace");
   const artifact = (id) => join(run, id, "embeddings.json");
   const result = (id) => join(run, id, "result.json");
@@ -55,7 +60,12 @@ async function fixture(t) {
     transcript: "do not read",
   }));
   await writeFile(join(base, "manifest.json"), JSON.stringify({ sessions }));
-  const exec = (approval = "--approve", badModelText = "", flags = []) =>
+  const exec = (
+    approval = "--approve",
+    badModelText = "",
+    flags = [],
+    invalidateConfig = false,
+  ) =>
     spawnSync(
       process.execPath,
       ["--import", preload, script, run, ...flags, approval],
@@ -64,6 +74,8 @@ async function fixture(t) {
         env: {
           ...process.env,
           OPENAI_API_KEY: "mock",
+          XDG_CONFIG_HOME: base,
+          INVALIDATE_CONFIG: invalidateConfig ? "1" : "0",
           TRACE: trace,
           BAD_MODEL_TEXT: badModelText,
         },
@@ -141,6 +153,16 @@ test("explicit classified mode embeds reviewed texts before result files exist",
     const { embeddings } = JSON.parse(await readFile(artifact(id), "utf8"));
     validateTakeawayEmbedding(id, embeddings[0]);
   }
+});
+
+test("pins the hosted plan across all sessions, even if configuration changes", async (t) => {
+  const { exec, trace, results } = await fixture(t);
+  const embedded = exec("--approve", "", [], true);
+  assert.equal(embedded.status, 0, embedded.stderr);
+  assert.deepEqual(
+    (await readFile(trace, "utf8")).trim().split("\n").map(JSON.parse),
+    [results.first, results.last],
+  );
 });
 
 test("preflight rejects invalid existing artifacts and symlink results before any request", async (t) => {

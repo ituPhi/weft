@@ -11,6 +11,11 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { intakeEstimate } from "../lib/intake-estimate.mjs";
 import { readSession } from "../lib/session-source.mjs";
+import {
+  processingPlan,
+  processingDestination,
+  processApprovedDirectory,
+} from "./process-reviewed.mjs";
 import { pickSessions } from "./select-sessions.mjs";
 
 const local = fileURLToPath(new URL("../.local/", import.meta.url));
@@ -85,25 +90,18 @@ export async function reviewIntake(batch) {
     );
     if (n < 0) return;
     if (n === items.length) {
+      const plan = processingPlan();
+      const cost =
+        plan.provider === "openai"
+          ? await intakeEstimate(dir)
+          : "Local processing; no hosted model calls.";
       const choice = menu(
-        `${await intakeEstimate(dir)}\nSend ${items.length} reviewed transcripts to OpenAI? No database import.`,
+        `${cost}\nProcess ${items.length} reviewed transcripts using ${processingDestination(plan)}? No database import.`,
         ["Back to review", "Approve and process this batch"],
       );
       if (choice < 0) return;
       if (choice === 0) continue;
-      const run = spawnSync(
-        process.execPath,
-        [
-          fileURLToPath(new URL("./weft.mjs", import.meta.url)),
-          "process",
-          dir,
-          "--approve",
-        ],
-        { stdio: "inherit" },
-      );
-      if (run.error) throw run.error;
-      if (run.status !== 0)
-        throw Error("Processing stopped. No automatic retry.");
+      await processApprovedDirectory(dir, plan);
       const next = menu(
         "Processing complete · Import is separate · No database changes",
         [
