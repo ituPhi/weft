@@ -8,11 +8,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
-import {
-  assertHostedOnly,
-  readModelConfig,
-  resolveModelPlan,
-} from "../lib/model-config.mjs";
+import { assertHostedOnly } from "../lib/model-config.mjs";
 
 async function readJson(path, optional = false) {
   const stat = await lstat(path).catch((error) => {
@@ -100,9 +96,7 @@ async function main() {
 
   let plan;
   if (pending.some(({ texts }) => texts.length)) {
-    const config = readModelConfig();
-    await assertHostedOnly("Standalone run takeaway embedding", config);
-    plan = resolveModelPlan(config, "search");
+    plan = assertHostedOnly("Standalone run takeaway embedding");
   }
   for (const { directory, path, texts } of pending) {
     const embeddings = texts.length

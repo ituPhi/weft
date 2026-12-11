@@ -1,3 +1,9 @@
+export const hostedEmbedding: "text-embedding-3-small";
+export const hostedInferenceDefaults: Readonly<{
+  extractModel: string;
+  decisionModel: string;
+}>;
+
 type ModelPlanBase = {
   endpoint: string;
   embeddings: { model: string };
@@ -24,4 +30,7 @@ export function resolveModelPlan(
   operation: "process" | "search",
 ): ModelPlan;
 export function showModelConfig(config?: unknown): string;
-export function assertHostedOnly(operation: string, config?: unknown): void;
+export function assertHostedOnly(
+  operation: string,
+  config?: unknown,
+): Extract<ModelPlan, { provider: "openai" }>;

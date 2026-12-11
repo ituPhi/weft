@@ -6,6 +6,7 @@ import {
   prepareSemanticBatch,
 } from "../lib/pipeline/relationships.mjs";
 import { takeawayRelationTypes } from "../lib/takeaway-relations.mjs";
+import "./fixtures/isolated-model-config.mjs";
 
 const run = "/not-read/scratch";
 const ref = (sessionId) => `${sessionId}/takeaway-1`;

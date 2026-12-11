@@ -13,6 +13,7 @@ import {
   parseLiveCommand,
 } from "../lib/live-worker.mjs";
 import { ensureSchema } from "../src/schema.ts";
+import "./fixtures/isolated-model-config.mjs";
 
 const signals = { standalone: [], comparisons: [], edges: [] };
 

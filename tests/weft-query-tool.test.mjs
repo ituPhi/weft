@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import register from "../extensions/weft-mem.ts";
+import "./fixtures/isolated-model-config.mjs";
 
 test("Pi reports semantic availability and fails closed without embedding calls", async (t) => {
   const registered = [];

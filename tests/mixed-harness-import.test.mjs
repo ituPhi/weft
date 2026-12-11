@@ -6,6 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { Connection, Database } from "@ladybugdb/core";
+import "./fixtures/isolated-model-config.mjs";
 
 const piId = "pi-fixture";
 const nativeId = "ses_fixture";

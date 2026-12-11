@@ -1,10 +1,13 @@
 import { createHash } from "node:crypto";
 import { Connection, Database } from "@ladybugdb/core";
-import { readModelConfig, resolveModelPlan } from "../lib/model-config.mjs";
+import {
+  hostedEmbedding as model,
+  readModelConfig,
+  resolveModelPlan,
+} from "../lib/model-config.mjs";
 import { localOllama } from "../lib/ollama-local.mjs";
 import { schemaVersion } from "./schema.js";
 
-const model = "text-embedding-3-small";
 const dimensions = 1536;
 type Embed = (texts: string[]) => Promise<unknown>;
 type SearchPlan = ReturnType<typeof resolveModelPlan>;

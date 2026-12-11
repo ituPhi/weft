@@ -14,6 +14,7 @@ import { test } from "node:test";
 import { approvedInputDigest } from "../lib/approved-input.mjs";
 import { classifyTakeaways } from "../lib/pipeline/classify.mjs";
 import { extractTakeaways } from "../lib/pipeline/extract.mjs";
+import "./fixtures/isolated-model-config.mjs";
 
 const preload = `data:text/javascript,${encodeURIComponent(`
   import { appendFile } from 'node:fs/promises';

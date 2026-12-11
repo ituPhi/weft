@@ -6,9 +6,9 @@ import { extractTakeaways } from "../lib/pipeline/extract.mjs";
 const [file] = process.argv.slice(2);
 if (!file?.endsWith(".transcript.json"))
   throw new Error("Expected a reviewed .transcript.json file.");
-await assertHostedOnly("Standalone takeaway extraction");
+const plan = assertHostedOnly("Standalone takeaway extraction");
 if (!process.env.OPENAI_API_KEY)
   throw new Error("Set OPENAI_API_KEY before running extraction.");
 const input = await readApprovedInput(file);
-const extracted = await extractTakeaways(input);
+const extracted = await extractTakeaways(input, plan);
 console.log(JSON.stringify(extracted, null, 2));

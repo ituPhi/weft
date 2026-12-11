@@ -77,6 +77,10 @@ function mockOllama(assert, log, fixture) {
         assert.equal(body.model, embeddingTag);
         assert.equal(body.truncate, false);
         assert.ok(Array.isArray(body.input) && body.input.length);
+        if (process.env.MOCK_EMBED_FAILURE) {
+          log("rejected embedding");
+          return new Response("", { status: 500 });
+        }
         return Response.json({
           model: embeddingTag,
           embeddings: body.input.map((text) => {
@@ -147,7 +151,7 @@ function mockOllama(assert, log, fixture) {
 }
 
 test("Ollama backfill, import and memory queries work offline with no API key", async (t) => {
-  const project = await mkdtemp(join(tmpdir(), "weft-ollama-"));
+  const project = await mkdtemp(join(tmpdir(), "weft-ollama-'review'-"));
   t.after(() => rm(project, { recursive: true, force: true }));
   const db = join(project, "scratch.lbdb");
   const config = join(project, "config");
@@ -172,7 +176,7 @@ test("Ollama backfill, import and memory queries work offline with no API key", 
       ${JSON.stringify({ endpoint, inference, embeddings, query, unreviewed, turns })});
   `,
   );
-  const invoke = (args, extraEnv = {}) => {
+  const runCommand = (executable, args, extraEnv) => {
     const env = {
       ...process.env,
       NODE_OPTIONS: `--import=${pathToFileURL(preload).href}`,
@@ -182,15 +186,20 @@ test("Ollama backfill, import and memory queries work offline with no API key", 
       WEFT_SEMANTIC_SEARCH: "1",
       WEFT_USAGE_LOG: "",
       MOCK_CHANGED_DIGEST: "",
+      MOCK_EMBED_FAILURE: "",
       ...extraEnv,
     };
     delete env.OPENAI_API_KEY;
-    const result = spawnSync(process.execPath, args, {
+    const result = spawnSync(executable, args, {
       cwd: repo,
       env,
       encoding: "utf8",
     });
     assert.ifError(result.error);
+    return result;
+  };
+  const invoke = (args, extraEnv = {}) => {
+    const result = runCommand(process.execPath, args, extraEnv);
     assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
     return result.stdout;
   };
@@ -326,5 +335,46 @@ test("Ollama backfill, import and memory queries work offline with no API key", 
       "judge relationship",
       "search embedding",
     ].sort(),
+  );
+
+  await writeFile(log, "");
+  const partial = join(project, "partial");
+  const failed = runCommand(
+    process.execPath,
+    [
+      "scripts/backfill-takeaways.mjs",
+      manifest,
+      partial,
+      "--approve",
+      "--local-only",
+    ],
+    { MOCK_EMBED_FAILURE: "1" },
+  );
+  assert.equal(failed.status, 1);
+  assert.ok(failed.stderr.includes(`Partial run kept at: ${partial}\n`));
+  const fresh = failed.stderr.trimEnd().split("\n").at(-1);
+  assert.match(fresh, /'--approve' '--local-only'$/);
+  const before = await readFile(join(partial, "review-lock.json"), "utf8");
+  await assert.rejects(access(join(partial, "relationships.json")), {
+    code: "ENOENT",
+  });
+  const attempts = await readFile(log, "utf8");
+  assert.equal(attempts.match(/rejected embedding/g)?.length, 1);
+  const emptyConfig = join(project, "no-config");
+  const hosted = runCommand("/bin/sh", ["-c", fresh], {
+    XDG_CONFIG_HOME: emptyConfig,
+  });
+  assert.equal(hosted.status, 1);
+  assert.match(
+    hosted.stderr,
+    /Local-only approval requires an active Ollama profile/,
+  );
+  assert.equal(await readFile(log, "utf8"), attempts);
+  const success = runCommand("/bin/sh", ["-c", fresh], {});
+  assert.equal(success.status, 0, success.stderr);
+  assert.ok(!success.stdout.includes(partial));
+  assert.equal(
+    await readFile(join(partial, "review-lock.json"), "utf8"),
+    before,
   );
 });

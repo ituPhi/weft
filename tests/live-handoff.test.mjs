@@ -15,6 +15,7 @@ import {
 } from "../lib/finding-graph.mjs";
 import { enqueueLiveTurn } from "../lib/live-inbox.mjs";
 import { requireRepoMemory } from "../lib/repo-memory.mjs";
+import "./fixtures/isolated-model-config.mjs";
 
 // Exercise real review, classifier protocol, repository schema and Cypher.
 // Only the two providers' judgments are simulated.

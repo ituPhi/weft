@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { classifyEntrySignals } from "../lib/entry-signals.mjs";
+import "./fixtures/isolated-model-config.mjs";
 
 const entry = (id, text = id) => ({ id, role: "assistant", text });
 const turn = (id, ...entries) => ({ id, entries });

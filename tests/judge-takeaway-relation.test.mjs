@@ -4,6 +4,7 @@ import {
   judgeSemanticPair,
   judgeTakeawayRelation,
 } from "../lib/judge-takeaway-relation.mjs";
+import "./fixtures/isolated-model-config.mjs";
 
 const labelNames = [
   "adds_detail",

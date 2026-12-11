@@ -47,7 +47,9 @@ const task = await readFile(
   "utf8",
 );
 const instructions = `${task}\nUse the following definitions to interpret the four independent scores and scope. The scores and scope are hints, not evidence.\n\n${labelGuide}`;
-await assertHostedOnly("Standalone takeaway consolidation");
+const { extractModel: model } = assertHostedOnly(
+  "Standalone takeaway consolidation",
+).inference;
 if (!process.env.OPENAI_API_KEY)
   throw new Error("Set OPENAI_API_KEY before consolidating takeaways.");
 const response = await fetch("https://api.openai.com/v1/responses", {
@@ -57,7 +59,7 @@ const response = await fetch("https://api.openai.com/v1/responses", {
     "content-type": "application/json",
   },
   body: JSON.stringify({
-    model: "gpt-6.1-sol",
+    model,
     store: false,
     instructions,
     input: JSON.stringify({ sessionId, takeaways, relationships }),
@@ -66,7 +68,7 @@ const response = await fetch("https://api.openai.com/v1/responses", {
 });
 if (!response.ok) throw new Error(`OpenAI returned HTTP ${response.status}.`);
 const result = await response.json();
-await logUsage("consolidate", result, "gpt-6.1-sol");
+await logUsage("consolidate", result, model);
 if (result.status !== "completed")
   throw new Error(`Response did not complete: ${result.status}`);
 const passage = result.output

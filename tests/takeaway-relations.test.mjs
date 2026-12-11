@@ -9,6 +9,7 @@ import {
   takeawayRelationTypes,
   validateRelationProbabilities,
 } from "../lib/takeaway-relations.mjs";
+import "./fixtures/isolated-model-config.mjs";
 
 const distribution = {
   adds_detail: 0.04,

@@ -63,21 +63,7 @@ The local check verifies database access, **not** that the interactive Pi sessio
 
 ## Optional: configure Ollama for Weft
 
-Weft reads `$XDG_CONFIG_HOME/weft/config.json`, or `~/.config/weft/config.json` if `XDG_CONFIG_HOME` is unset. This is a user-level file shared across projects. Without it, the hosted OpenAI workflow is unchanged. To select Ollama for reviewed processing and semantic query embeddings, copy [`examples/ollama.config.json`](../examples/ollama.config.json) to that path (merge into any existing file). The example contains:
-
-```json
-{
-  "activeProfile": "local",
-  "profiles": {
-    "local": {
-      "provider": "ollama",
-      "endpoint": "http://127.0.0.1:11434",
-      "inference": { "model": "qwen3:8b", "contextTokens": 8192 },
-      "embeddings": { "model": "embeddinggemma" }
-    }
-  }
-}
-```
+Weft reads `$XDG_CONFIG_HOME/weft/config.json`, or `~/.config/weft/config.json` if `XDG_CONFIG_HOME` is unset. This is a user-level file shared across projects. Without it, the hosted OpenAI workflow is unchanged. To select Ollama for reviewed processing and semantic query embeddings, copy [`examples/ollama.config.json`](../examples/ollama.config.json) to that path (merge into any existing file). See the [configuration reference](config.md) for a two-profile example and the model settings used by each provider.
 
 Run `node "$WEFT_ROOT/scripts/weft.mjs" config show` to inspect the effective configuration offline. This does not verify daemon reachability, model availability, or processing quality, and does not enable live capture.
 

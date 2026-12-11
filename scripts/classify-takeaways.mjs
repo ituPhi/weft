@@ -9,14 +9,16 @@ if (!takeawaysFile || !transcriptFile) {
 }
 const { takeaways } = JSON.parse(await readFile(takeawaysFile, "utf8"));
 const transcript = JSON.parse(await readApprovedInput(transcriptFile));
+let plan;
 if (takeaways.length) {
-  await assertHostedOnly("Standalone takeaway classification");
+  plan = assertHostedOnly("Standalone takeaway classification");
   if (!process.env.OPENAI_API_KEY)
     throw new Error("Set OPENAI_API_KEY before running classification.");
 }
 const { takeaways: classified, debug } = await classifyTakeaways(
   takeaways,
   transcript,
+  plan,
 );
 await writeFile(`${takeawaysFile}.debug.json`, JSON.stringify(debug, null, 2), {
   mode: 0o600,

@@ -52,7 +52,7 @@ pnpm run weft process "$batch" --approve --local-only
 run="$batch/run-01"
 ```
 
-The command refuses to overwrite `run-01`. Check that processing succeeded before importing; config inspection alone doesn't establish that Ollama is reachable, that the models are installed, or that the outputs are usable.
+For Ollama, processing checks both installed models before creating `run-01`, without sending transcript text. If that check fails, correct the setup and retry the same command. If processing fails after the run was created, keep the partial directory: follow the error's fresh-run instructions after checking the profile and reviewed inputs again. No run is overwritten or retried automatically. Import only a completed run.
 
 Show where to inspect `$run/<sessionId>/classified.json` and `$run/relationships.json`. Check the actual count, scope, and evidence IDs. Local labels and verdicts are not hosted model probability scores; judge the text against the citations. Don't promise three takeaways. If there are none, say so. On this single-session import, an empty list of cross-session links is expected: takeaway texts are embedded, but there is no second session in the batch to compare. See [how similar takeaways become linked](memory-pipeline.md#how-similar-takeaways-become-linked) for the comparison and evidence check. Don't silently retry a paid call.
 

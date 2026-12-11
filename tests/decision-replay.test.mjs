@@ -9,6 +9,7 @@ import {
   createOpenAIDecider,
   replayDecisions,
 } from "../lib/decision-replay.mjs";
+import "./fixtures/isolated-model-config.mjs";
 
 const exec = promisify(execFile);
 const cli = new URL("../scripts/replay-memory-decisions.mjs", import.meta.url);

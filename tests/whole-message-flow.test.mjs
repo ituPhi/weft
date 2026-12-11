@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createOpenAIDecider } from "../lib/decision-replay.mjs";
 import { processDecisionTurn } from "../lib/memory-decision.mjs";
+import "./fixtures/isolated-model-config.mjs";
 
 test("wrapping a requirement cannot split a proposal or discard its ending", async () => {
   const words = [

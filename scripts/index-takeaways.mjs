@@ -1,10 +1,6 @@
 import { readFile } from "node:fs/promises";
 
-import {
-  assertHostedOnly,
-  readModelConfig,
-  resolveModelPlan,
-} from "../lib/model-config.mjs";
+import { assertHostedOnly } from "../lib/model-config.mjs";
 import { requireRepoMemory } from "../lib/repo-memory.mjs";
 
 const args = process.argv.slice(2);
@@ -29,9 +25,7 @@ if (
   throw new Error("Expected a non-empty JSON array of approved takeaway IDs.");
 }
 
-const config = readModelConfig();
-await assertHostedOnly("Standalone takeaway indexing", config);
-const plan = resolveModelPlan(config, "search");
+const plan = assertHostedOnly("Standalone takeaway indexing");
 const { createTakeawaySearch } = await import("../dist/takeaway-search.js");
 const result = await createTakeawaySearch(dbPath, plan).indexTakeaways(ids);
 console.log(JSON.stringify(result));

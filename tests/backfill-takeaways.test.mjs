@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import "./fixtures/isolated-model-config.mjs";
 
 const cli = fileURLToPath(
   new URL("../scripts/backfill-takeaways.mjs", import.meta.url),

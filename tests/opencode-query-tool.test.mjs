@@ -7,6 +7,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import plugin from "../extensions/opencode/weft-plugin.mjs";
+import "./fixtures/isolated-model-config.mjs";
 
 const script = (name) =>
   fileURLToPath(new URL(`../scripts/${name}.mjs`, import.meta.url));

@@ -1,6 +1,7 @@
 import { lstat, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { judgeTakeawayRelation } from "../lib/judge-takeaway-relation.mjs";
+import { assertHostedOnly } from "../lib/model-config.mjs";
 import { evidenceWindow } from "../lib/nominate-cross-links.mjs";
 
 async function readJson(path) {
@@ -94,9 +95,12 @@ async function main() {
   );
   if (pairs.length && !process.env.OPENAI_API_KEY)
     throw new Error("Set OPENAI_API_KEY before judging cross-links.");
+  const plan = pairs.length
+    ? assertHostedOnly("Takeaway relationship judgments")
+    : undefined;
   const checks = [];
   for (const { A, B } of pairs) {
-    const { relation, probabilities } = await judgeTakeawayRelation(A, B);
+    const { relation, probabilities } = await judgeTakeawayRelation(A, B, plan);
     checks.push({
       fromId: B.ref,
       toId: A.ref,

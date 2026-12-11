@@ -8,6 +8,11 @@ User-facing changes, newest first. [How Weft versions and releases work](docs/re
 
 - Select an Ollama profile in the centralized Weft configuration for reviewed processing and semantic query embeddings. `weft config show` displays the effective configuration offline. The default hosted workflow is unchanged.
 
+### Fixed
+
+- Standalone hosted extraction, classification and relationship judgments honor the selected profile’s model names, just like reviewed batch processing.
+- A missing Ollama model no longer consumes the default run directory. Failures after processing starts preserve the partial run and explain how to start a fresh one.
+
 **Database compatibility:** New databases use schema v10. For v9, stop database users, back up the database, then run `weft init --upgrade-v9` from the owning repository. Plain `init` does not migrate existing memory.
 
 ## 0.2.0 — 2026-12-07

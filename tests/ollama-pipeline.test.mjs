@@ -1,5 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  access,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -61,7 +68,7 @@ async function reviewedBatch(t) {
   };
 }
 
-function mockOllama(t, onChat, { remote = false, retag = false } = {}) {
+function mockOllama(t, onChat, { remote = false, retag = false, onShow } = {}) {
   let currentDigest = inferenceDigest;
   return t.mock.method(globalThis, "fetch", async (url, options) => {
     const endpoint = new URL(url);
@@ -78,6 +85,7 @@ function mockOllama(t, onChat, { remote = false, retag = false } = {}) {
           ],
         });
       case "/api/show":
+        await onShow?.(JSON.parse(options.body).model);
         return Response.json({
           model_info: { "general.architecture": "test" },
           ...(remote && { remote_host: "ollama.com" }),
@@ -221,6 +229,102 @@ test("Ollama rejects a non-loopback endpoint, cloud tag, oversized input and loc
     /linkAgainst/,
   );
   assert.equal(fetch.mock.callCount(), 0);
+});
+
+test("invalid reviewed evidence is rejected before Ollama preflight", async (t) => {
+  const batch = await reviewedBatch(t);
+  await writeFile(join(batch.runDirectory, "../second.transcript.json"), "[]");
+  const fetch = t.mock.method(globalThis, "fetch", () =>
+    assert.fail("Unexpected Ollama request"),
+  );
+  await assert.rejects(processReviewedBatch(batch));
+  assert.equal(fetch.mock.callCount(), 0);
+  await assert.rejects(access(batch.runDirectory), { code: "ENOENT" });
+});
+
+for (const failure of [
+  "missing inference",
+  "missing embedding",
+  "remote embedding",
+]) {
+  test(`Ollama aborts preflight for ${failure} without reserving the run or sending evidence`, async (t) => {
+    const batch = await reviewedBatch(t);
+    const calls = [];
+    t.mock.method(globalThis, "fetch", async (url, options) => {
+      await assert.rejects(access(batch.runDirectory), { code: "ENOENT" });
+      switch (new URL(url).pathname) {
+        case "/api/tags":
+          assert.equal(options.body, undefined);
+          calls.push("tags");
+          return Response.json({
+            models: [
+              ...(failure !== "missing inference"
+                ? [{ name: "local-infer", digest: inferenceDigest }]
+                : []),
+              ...(failure !== "missing embedding"
+                ? [{ name: "local-embed", digest: embeddingDigest }]
+                : []),
+            ],
+          });
+        case "/api/show": {
+          const { model, ...rest } = JSON.parse(options.body);
+          assert.deepEqual(rest, {});
+          calls.push(model);
+          return Response.json({
+            model_info: { "general.architecture": "test" },
+            ...(model === "local-embed:latest" && {
+              remote_host: "example.org",
+            }),
+          });
+        }
+        default:
+          assert.fail(`Unexpected provider request: ${url}`);
+      }
+    });
+    await assert.rejects(
+      processReviewedBatch(batch),
+      /installed local|verified as local/,
+    );
+    assert.deepEqual(
+      calls,
+      {
+        "missing inference": ["tags"],
+        "missing embedding": ["tags", "local-infer:latest", "tags"],
+        "remote embedding": [
+          "tags",
+          "local-infer:latest",
+          "tags",
+          "local-embed:latest",
+        ],
+      }[failure],
+    );
+    await assert.rejects(access(batch.runDirectory), { code: "ENOENT" });
+  });
+}
+
+test("Ollama sends no evidence if reviewed inputs change during preflight", async (t) => {
+  const batch = await reviewedBatch(t);
+  const fetch = mockOllama(
+    t,
+    () => assert.fail("Sent evidence after review changed"),
+    {
+      async onShow(model) {
+        if (model === "local-embed:latest") {
+          const path = join(batch.runDirectory, "../second.transcript.json");
+          await writeFile(path, "[]");
+        }
+      },
+    },
+  );
+  await assert.rejects(processReviewedBatch(batch), /Partial run kept at:/);
+  assert.equal(fetch.mock.callCount(), 4);
+  const snapshot = JSON.parse(
+    await readFile(
+      join(batch.runDirectory, "second/approved.transcript.json"),
+      "utf8",
+    ),
+  );
+  assert.deepEqual(snapshot, [{ id: "turn", role: "user", text: "second" }]);
 });
 
 test("Ollama refuses remote aliases before sending evidence", async (t) => {
