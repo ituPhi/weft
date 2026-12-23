@@ -6,6 +6,7 @@ User-facing changes, newest first. [How Weft versions and releases work](docs/re
 
 ### Added
 
+- [Search personal Pi sessions](docs/session-catalog.md) with `weft sessions` and preview matching exchanges across explicitly approved checkouts. Searchable text stays in a separate local cache; `weft sessions clear-cache` removes it without touching session files.
 - Select an Ollama profile in the centralized Weft configuration for reviewed processing and semantic query embeddings. `weft config show` displays the effective configuration offline. The default hosted workflow is unchanged.
 
 ### Fixed

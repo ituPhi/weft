@@ -43,6 +43,14 @@ if (command === "config" && flag === "show" && !extra.length) {
     console.error(`weft: ${error.message}`);
     process.exitCode = 1;
   }
+} else if (command === "sessions") {
+  try {
+    const { sessions } = await import("./sessions.mjs");
+    await sessions(process.argv.slice(3));
+  } catch {
+    console.error("weft sessions: catalog unavailable.");
+    process.exitCode = 1;
+  }
 } else if (command === "bench") {
   const child = spawnSync(
     "python3",
@@ -127,7 +135,7 @@ if (command === "config" && flag === "show" && !extra.length) {
     flag !== "--upgrade-v9")
 ) {
   console.error(
-    "Usage: weft config show\n       weft init [--upgrade-v7 | --upgrade-v8 | --upgrade-v9]\n       weft intake [project-directory | --resume batch-directory]\n       weft setup-agent pi [project-directory]\n       weft estimate <reviewed-batch-directory>\n       weft process <reviewed-batch-directory> --approve [--local-only]\n       weft inspect [database-file ...]\n       weft bench {open,check,run} FIXTURE --harness {pi,opencode} --setup {none,current,candidate}",
+    "Usage: weft config show\n       weft init [--upgrade-v7 | --upgrade-v8 | --upgrade-v9]\n       weft sessions --help\n       weft intake [project-directory | --resume batch-directory]\n       weft setup-agent pi [project-directory]\n       weft estimate <reviewed-batch-directory>\n       weft process <reviewed-batch-directory> --approve [--local-only]\n       weft inspect [database-file ...]\n       weft bench {open,check,run} FIXTURE --harness {pi,opencode} --setup {none,current,candidate}",
   );
   process.exitCode = 1;
 } else {
