@@ -28,16 +28,16 @@
     "check:python": "ruff check benchmarks && ruff format --check benchmarks && basedpyright --project pyproject.toml && python3 -m unittest discover -s benchmarks/isolated -t ."
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.9",
-    "@earendil-works/pi-coding-agent": "1.7.0",
-    "@types/node": "^26.6.11",
-    "typescript": "~7.0.2"
+    "@biomejs/biome": "2.6.11",
+    "@earendil-works/pi-coding-agent": "1.10.0",
+    "@types/node": "^26.6.12",
+    "typescript": "~7.1.2"
   },
   "dependencies": {
-    "@ladybugdb/core": "^0.23.0",
+    "@ladybugdb/core": "^0.24.0",
     "@opencode-ai/plugin": "1.19.6",
-    "marked": "18.0.11",
-    "typebox": "1.4.7",
-    "undici": "7.30.5"
+    "marked": "18.4.2",
+    "typebox": "1.4.10",
+    "undici": "8.14.1"
   }
 }
